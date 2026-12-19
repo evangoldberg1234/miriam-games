@@ -18,38 +18,58 @@
   <script src="../js/fit.js"></script>
   <script src="/js/kid-switch.js" defer></script>
 </head>
-<body>
-  <div class="sky" aria-hidden="true">
-    <div class="cloud cloud-a"></div>
-    <div class="cloud cloud-b"></div>
-  </div>
-  <main class="wrap">
-    <header class="top">
+<body class="game rc-body">
+  <div id="stage" class="rc-stage" aria-label="3D Rainbow Cats game"></div>
+
+  <div class="rc-chrome-top">
+    <header class="top rc-top">
       <a class="back" href="../index.html">← Arcade</a>
-      <h1><span class="spark" aria-hidden="true">🐱 </span><span class="name">Rainbow Cats</span></h1>
+      <h1><span class="spark" aria-hidden="true">🐱</span><span class="name">Rainbow Cats</span></h1>
       <span></span>
     </header>
-    <section class="hud" aria-label="Score, level, and cat food">
-      <div class="stat score">
-        <span class="label">Score</span>
-        <strong id="score">0</strong>
-      </div>
-      <div class="stat level">
-        <span class="label">Level</span>
+
+    <section class="hud" aria-label="Score, level, cats found, and cat food">
+      <div class="pill pill-level">
+        <span class="pill-label"><span id="world-emoji" aria-hidden="true">🌈</span> Lvl</span>
         <strong id="level">1</strong>
       </div>
-      <div class="stat cans">
-        <span class="label">Cat food</span>
-        <strong id="cans-left">5</strong>
+
+      <div class="pill pill-score">
+        <span class="pill-label">★ Score</span>
+        <strong id="score">0</strong>
+      </div>
+
+      <div class="pill pill-cats">
+        <div class="pill-head">
+          <span class="pill-label">Cats</span>
+          <strong id="found" class="pill-count">0 / 5</strong>
+        </div>
+        <div id="cat-slots" class="cat-slots" role="img" aria-label="0 of 5 rainbow cats found"></div>
+      </div>
+
+      <div class="pill pill-cans">
+        <div class="pill-head">
+          <span class="pill-label">Food</span>
+          <strong id="cans-left" class="pill-count">5</strong>
+        </div>
         <div id="cans" class="can-row" role="img" aria-label="5 of 5 cat food cans left"></div>
       </div>
     </section>
-    <p id="found" class="found">Cats found: 0 / 5</p>
-    <p id="message" class="message info" role="status">Find all five cats!</p>
-    <div id="grid" class="grid" role="group" aria-label="Squares"></div>
-  </main>
+  </div>
+
+  <div class="rc-chrome-bottom">
+    <p id="message" class="message info" role="status">Tap a magic box to find all 5 cats!</p>
+    <div class="rc-tools" aria-label="Game controls">
+      <button type="button" id="btn-reset-view" class="tool-btn" aria-label="Center camera" title="Center camera">↺</button>
+      <button type="button" id="btn-sound" class="tool-btn" aria-label="Turn sound off" aria-pressed="false" title="Sound">🔊</button>
+    </div>
+  </div>
+
   <script src="../settings.js"></script>
   <script src="../brain-break/brain-break.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="sound.js"></script>
+  <script src="scene3d.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
