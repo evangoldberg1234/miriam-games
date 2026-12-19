@@ -27,8 +27,8 @@
     var returnPhase = "question";
     var overlay = null;
     var questions = [];
+    var round = null;
     var qIndex = 0;
-    var misses = 0;
     var recorded = false;
     var owner = null;
     var phase = "players";
@@ -36,7 +36,69 @@
 
     function kid(name) {
       if (!state[name]) state[name] = window.BBEngine.freshKid(name);
+      if (!state[name].seen) state[name].seen = window.BBEngine.freshSeen();
       return state[name];
+    }
+
+    function loadBoard(name) {
+      try {
+        var raw = JSON.parse(localStorage.getItem(window.BBEngine.scoreboardKey(name)) || "null");
+        return window.BBEngine.normalizeBoard(raw);
+      } catch (err) {
+        return window.BBEngine.emptyBoard();
+      }
+    }
+
+    function saveBoard(name, board) {
+      try {
+        localStorage.setItem(window.BBEngine.scoreboardKey(name), JSON.stringify(window.BBEngine.normalizeBoard(board)));
+      } catch (err) {
+        /* Private mode can block storage. */
+      }
+    }
+
+    function recordOnBoard(name, subject, correct) {
+      var updated = window.BBEngine.recordBoard(loadBoard(name), subject, correct);
+      saveBoard(name, updated);
+      return updated;
+    }
+
+    function buildScoreboardEl(name, activeSubject) {
+      var board = loadBoard(name);
+      var all = window.BBEngine.boardTotals(board);
+      var activeCat = activeSubject ? window.BBEngine.scoreboardCategory(activeSubject) : "";
+      var wrap = document.createElement("div");
+      wrap.className = "bb-board";
+      wrap.setAttribute("role", "status");
+      wrap.setAttribute("aria-live", "polite");
+      wrap.setAttribute("data-scoreboard", "1");
+
+      var top = document.createElement("div");
+      top.className = "bb-board-row";
+      var totalChip = document.createElement("span");
+      totalChip.className = "bb-pill";
+      totalChip.textContent = "⭐ " + all.correct + "/" + all.total;
+      totalChip.setAttribute("data-sb-total", all.correct + "/" + all.total);
+      top.appendChild(totalChip);
+      var streakChip = document.createElement("span");
+      streakChip.className = "bb-pill" + (all.streak > 0 ? " is-hot" : "");
+      streakChip.textContent = "🔥 " + all.streak + (all.best > 0 ? " (Best " + all.best + ")" : "");
+      streakChip.setAttribute("data-sb-streak", String(all.streak));
+      top.appendChild(streakChip);
+      wrap.appendChild(top);
+
+      var cats = document.createElement("div");
+      cats.className = "bb-board-row";
+      [["math", "🔢 Math"], ["parsha", "📜 Parsha"], ["language", "💬 Language"]].forEach(function (pair) {
+        var bucket = board[pair[0]];
+        var chip = document.createElement("span");
+        chip.className = "bb-cat" + (activeCat === pair[0] ? " is-active" : "");
+        chip.setAttribute("data-sb-cat", pair[0]);
+        chip.textContent = pair[1] + " " + bucket.correct + "/" + bucket.total;
+        cats.appendChild(chip);
+      });
+      wrap.appendChild(cats);
+      return wrap;
     }
 
     function save() {
@@ -52,6 +114,7 @@
         var fresh = window.BBEngine.freshKid(name);
         var saved = state[name] || {};
         Object.keys(fresh).forEach(function (subject) {
+          if (subject === "seen") return;
           var got = saved[subject] || {};
           fresh[subject] = {
             level: window.BBEngine.clampLevel(got.level == null ? fresh[subject].level : got.level, window.BBEngine.MAX[subject]),
@@ -61,6 +124,13 @@
             correctCount: Number(got.correctCount) || 0
           };
         });
+        var savedSeen = saved.seen && typeof saved.seen === "object" ? saved.seen : window.BBEngine.freshSeen();
+        fresh.seen = {
+          math: Array.isArray(savedSeen.math) ? savedSeen.math.slice(-160) : [],
+          words: Array.isArray(savedSeen.words) ? savedSeen.words.slice(-160) : [],
+          translate: Array.isArray(savedSeen.translate) ? savedSeen.translate.slice(-160) : [],
+          parsha: Array.isArray(savedSeen.parsha) ? savedSeen.parsha.slice(-160) : []
+        };
         state[name] = fresh;
       });
     }
@@ -94,16 +164,29 @@
       return window.BBEngine.effectiveLevel(who[subject].level, subject, gameLevel);
     }
 
+    function seenKeyFor(question) {
+      if (!question) return "";
+      if (question.id) return String(question.id);
+      return String(question.prompt || "");
+    }
+
     function makeQuestion(subject, who, rng, reading) {
       var level = levelFor(who, subject);
-      if (subject === "math") return window.BBEngine.generateMath(level, rng);
-      if (subject === "words") return window.BBEngine.generateWords(level, rng);
-      if (subject === "translate") {
-        var pack = window.BBEngine.generateTranslate(level, rng, state.dirIndex || 0);
+      var avoid = window.BBEngine.avoidFromSeen(who.seen, subject, 120);
+      var made;
+      if (subject === "math") made = window.BBEngine.generateMath(level, rng, avoid);
+      else if (subject === "words") made = window.BBEngine.generateWords(level, rng, avoid);
+      else if (subject === "translate") {
+        var pack = window.BBEngine.generateTranslate(level, rng, state.dirIndex || 0, avoid);
         state.dirIndex = pack.nextDirIndex;
-        return pack.question;
+        made = pack.question;
+      } else {
+        made = window.BBEngine.pickParsha(level, rng, reading, avoid);
       }
-      return window.BBEngine.pickParsha(level, rng, reading);
+      if (made) {
+        who.seen = window.BBEngine.rememberSeen(who.seen, subject, seenKeyFor(made), 160);
+      }
+      return made;
     }
 
     function buildQuestions(who) {
@@ -112,9 +195,11 @@
       var rng = window.BBEngine.mulberry32((Date.now() ^ ((state.rotIndex + 1) * 9973)) >>> 0);
       var reading = readingNow();
       if (reading === "pending") reading = null;
-      return plan.subjects.map(function (subject) {
+      var list = plan.subjects.map(function (subject) {
         return makeQuestion(subject, who, rng, reading);
       });
+      round = window.BBEngine.createRound(list);
+      return round.questions;
     }
 
     function refreshLaterQuestions() {
@@ -154,8 +239,8 @@
       if (gameLevel < 1) gameLevel = 1;
       breakOpen = true;
       questions = [];
+      round = null;
       qIndex = 0;
-      misses = 0;
       recorded = false;
       window.clearTimeout(advanceTimer);
       openPromise = new Promise(function (resolve) {
@@ -200,7 +285,6 @@
     }
 
     function showQuestion() {
-      misses = 0;
       recorded = false;
       owner = state.player;
       phase = "question";
@@ -209,48 +293,84 @@
 
     function nextStep() {
       window.clearTimeout(advanceTimer);
-      if (qIndex >= questions.length - 1) {
+      var targetDone = round && round.correctEarned >= round.targetCorrect;
+      if (targetDone || qIndex >= questions.length - 1) {
         phase = "done";
         render();
         return;
       }
       qIndex += 1;
+      if (round) round.index = qIndex;
       showQuestion();
     }
 
     function grade(correct) {
       if (recorded) return;
       recorded = true;
-      var who = kid(owner || state.player);
+      var activeName = owner || state.player;
+      var who = kid(activeName);
       var subject = questions[qIndex].subject;
       window.BBEngine.noteAnswer(who[subject], subject, correct);
+      recordOnBoard(activeName, subject, correct);
       save();
     }
 
     function onChoice(button, question) {
       if (phase !== "question") return;
-      if (button.disabled) return;
-      if (button.getAttribute("data-choice") === question.answer) {
-        grade(true);
-        button.classList.add("right");
+      if (button.disabled || recorded) return;
+      var buttons = overlay.querySelectorAll(".bb-choice");
+      var pickedRight = button.getAttribute("data-choice") === question.answer;
+      grade(pickedRight);
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].disabled = true;
+        if (buttons[i].getAttribute("data-choice") === question.answer) buttons[i].classList.add("right");
+      }
+      if (round) {
+        var who = kid(owner || state.player);
+        var rng = window.BBEngine.mulberry32((Date.now() ^ ((qIndex + 1) * 7919)) >>> 0);
+        var reading = readingNow();
+        if (reading === "pending") reading = null;
+        round.index = qIndex;
+        window.BBEngine.answerRound(round, pickedRight, function (subj) {
+          var fresh = makeQuestion(subj, who, rng, reading);
+          save();
+          return fresh;
+        });
+        questions = round.questions;
+      }
+      if (pickedRight) {
         var note = overlay.querySelector(".bb-note");
-        if (note) note.textContent = "Yes!";
-        var buttons = overlay.querySelectorAll(".bb-choice");
-        for (var i = 0; i < buttons.length; i++) buttons[i].disabled = true;
-        advanceTimer = window.setTimeout(nextStep, 700);
+        if (note) note.textContent = "Yes! Great job!";
+        refreshBoardInCard(question.subject);
+        advanceTimer = window.setTimeout(nextStep, 750);
         return;
       }
-      misses += 1;
-      grade(false);
-      button.disabled = true;
       button.classList.add("wrong");
-      if (misses >= 2) {
-        phase = "reveal";
-        render();
-        return;
+      refreshBoardInCard(question.subject);
+      phase = "reveal";
+      var wrongNote = overlay.querySelector(".bb-note");
+      if (wrongNote) wrongNote.textContent = "Nice try! The answer is " + question.answer + ". Fresh question next!";
+      var card = overlay.querySelector(".bb-card");
+      if (card) {
+        var exp = document.createElement("p");
+        exp.className = "bb-explain";
+        exp.textContent = question.explain || "";
+        card.appendChild(exp);
+        var nextBtn = document.createElement("button");
+        nextBtn.type = "button";
+        nextBtn.className = "bb-next";
+        nextBtn.textContent = "Next question";
+        nextBtn.addEventListener("click", nextStep);
+        card.appendChild(nextBtn);
       }
-      var hint = overlay.querySelector(".bb-note");
-      if (hint) hint.textContent = "Almost! Try another one.";
+      advanceTimer = window.setTimeout(nextStep, 2200);
+    }
+
+    function refreshBoardInCard(activeSubject) {
+      if (!overlay) return;
+      var old = overlay.querySelector("[data-scoreboard]");
+      if (!old || !old.parentNode) return;
+      old.parentNode.replaceChild(buildScoreboardEl(owner || state.player, activeSubject), old);
     }
 
     function speak(text, lang) {
@@ -306,6 +426,9 @@
         top.appendChild(switcher);
       }
       card.appendChild(top);
+      if (state.player && phase !== "players") {
+        card.appendChild(buildScoreboardEl(state.player, questions[qIndex] ? questions[qIndex].subject : ""));
+      }
 
       if (phase === "players") {
         var title = document.createElement("h2");
@@ -350,15 +473,17 @@
         overlay.setAttribute("data-answer", question.answer);
         var dots = document.createElement("ul");
         dots.className = "bb-progress";
-        for (var d = 0; d < questions.length; d++) {
+        var target = round ? round.targetCorrect : questions.length;
+        var earned = round ? round.correctEarned : qIndex;
+        for (var d = 0; d < target; d++) {
           var dot = document.createElement("li");
-          if (d <= qIndex) dot.className = "on";
+          if (d < earned) dot.className = "on";
           dots.appendChild(dot);
         }
         card.appendChild(dots);
         var step = document.createElement("p");
         step.className = "bb-sub";
-        step.textContent = labelFor(question) + " · " + (qIndex + 1) + " of " + questions.length;
+        step.textContent = labelFor(question) + " · " + earned + " of " + target + " right";
         card.appendChild(step);
         if (question.subject === "parsha" && question.weekTitle) {
           var week = document.createElement("p");

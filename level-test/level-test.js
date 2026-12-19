@@ -46,9 +46,21 @@
     return JoyceBrainBreaks.seedFromLevelTest({ kid: cfg.kid, levels: levels });
   }
 
+  function showBoard(activeSubject) {
+    if (!window.KidsScoreboard) return;
+    var el = document.getElementById("sb-board");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "sb-board";
+      app.insertBefore(el, app.firstChild);
+    }
+    window.KidsScoreboard.render(el, cfg.kid, activeSubject);
+  }
+
   function showMap() {
     app.innerHTML = "";
     app.setAttribute("data-screen", "map");
+    showBoard("");
     app.appendChild(hostLine(botName + " has a treasure map for " + kidName + ". Pick an island, or walk the whole map."));
     if (data.progress && data.progress.subject) {
       app.appendChild(button("Continue " + titleOf(data.progress.subject), "q-next", resume));
@@ -142,6 +154,7 @@
     app.innerHTML = "";
     app.setAttribute("data-screen", "question");
     app.setAttribute("data-subject", progress.subject);
+    showBoard(progress.subject);
     var trail = document.createElement("ul");
     trail.className = "trail";
     var n;
@@ -169,6 +182,10 @@
     var question = data.progress.current;
     var correct = choice === question.answer;
     window.Ask.lock(document.getElementById("q-card"), choice, question, correct);
+    if (window.KidsScoreboard) {
+      window.KidsScoreboard.record(cfg.kid, data.progress.subject, correct);
+      showBoard(data.progress.subject);
+    }
     window.Staircase.answer(data.progress.run, correct);
     data.progress.asked.push(question.id);
     if (question.subject === "math") data.progress.asked.push(question.prompt);
@@ -219,6 +236,7 @@
   function showResults(seeded) {
     app.innerHTML = "";
     app.setAttribute("data-screen", "results");
+    showBoard("");
     app.appendChild(hostLine("The map is marked, " + kidName + "! Here are your levels."));
     var list = document.createElement("div");
     list.className = "result-list";
