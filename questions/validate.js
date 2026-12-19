@@ -42,8 +42,13 @@ Object.keys(banks).forEach(function (subject) {
   });
   var level;
   for (level = 1; level <= 10; level++) {
-    if ((counts[subject][level] || 0) < 6) fail(subject + " level " + level + " has " + (counts[subject][level] || 0));
+    if ((counts[subject][level] || 0) < 20) fail(subject + " level " + level + " has " + (counts[subject][level] || 0));
   }
+  var prompts = {};
+  banks[subject].forEach(function (item) {
+    if (prompts[item.prompt]) fail(subject + " duplicate prompt " + item.prompt);
+    prompts[item.prompt] = true;
+  });
 });
 
 hebrew.forEach(function (item) {
@@ -73,26 +78,29 @@ function mulberry32(seed) {
 }
 
 var mathCount = {};
+var mathTopics = {};
 var level;
 for (level = 1; level <= 10; level++) {
   mathCount[level] = 0;
   var rng = mulberry32(level * 1000);
   var avoid = {};
   var n;
-  for (n = 0; n < 6; n++) {
+  for (n = 0; n < 50; n++) {
     var question = math.generateMath(level, rng, avoid);
     avoid[question.prompt] = true;
-    assert.strictEqual(String(math.solve(question.spec)), question.answer, question.prompt);
-    assert.ok(question.choices.indexOf(question.answer) !== -1);
+    var expected = String(math.solve(question.spec)) + (question.unit || "");
+    assert.strictEqual(expected, question.answer, question.prompt);
+    assert.ok(question.choices.indexOf(question.answer) !== -1, question.prompt + " missing answer");
     var unique = {};
     question.choices.forEach(function (choice) {
-      assert.ok(!unique[choice], question.prompt);
+      assert.ok(!unique[choice], question.prompt + " duplicate choice " + choice);
       unique[choice] = true;
     });
     assert.ok(question.choices.length >= 4);
     mathCount[level] += 1;
+    if (question.topic) mathTopics[question.topic] = (mathTopics[question.topic] || 0) + 1;
   }
-  assert.ok(mathCount[level] >= 6);
+  assert.ok(mathCount[level] >= 50);
 }
 
 console.log("Question banks ok.");
@@ -102,4 +110,4 @@ Object.keys(counts).forEach(function (subject) {
   for (lv = 1; lv <= 10; lv++) bits.push(lv + ":" + counts[subject][lv]);
   console.log(subject + " " + bits.join(" "));
 });
-console.log("math 6 generated per level, answers recomputed.");
+console.log("math 50 generated per level, answers recomputed; topics: " + Object.keys(mathTopics).sort().join(", "));

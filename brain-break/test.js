@@ -40,7 +40,7 @@ bank.forEach(function (question) {
 });
 
 Object.keys(names).forEach(function (id) {
-  assert.ok((byParsha[id] || 0) >= 3, id + " needs at least 3 questions, has " + (byParsha[id] || 0));
+  assert.ok((byParsha[id] || 0) >= 6, id + " needs at least 6 questions, has " + (byParsha[id] || 0));
 });
 
 var seenIds = {};
@@ -107,14 +107,24 @@ var heNikud = /[\u0591-\u05C7]/;
 var cyrillic = /[\u0400-\u04FF]/;
 var heLetters = /[\u05D0-\u05EA]/;
 var ids = {};
+var enSeen = {};
+var ruSeen = {};
+var heSeen = {};
 vocab.forEach(function (word) {
   assert.ok(!ids[word.id], "duplicate vocab " + word.id);
   ids[word.id] = true;
+  assert.ok(!enSeen[word.en], "duplicate vocab en " + word.en);
+  enSeen[word.en] = true;
+  assert.ok(!ruSeen[word.ru], "duplicate vocab ru " + word.ru);
+  ruSeen[word.ru] = true;
+  assert.ok(!heSeen[word.he], "duplicate vocab he " + word.he);
+  heSeen[word.he] = true;
   assert.ok(word.en && word.ru && word.he, word.id);
   assert.ok(heLetters.test(word.he), word.id + " hebrew");
   assert.ok(heNikud.test(word.he), word.id + " needs nikud");
   assert.ok(cyrillic.test(word.ru), word.id + " russian");
 });
+assert.ok(vocab.length >= 180, "expected expanded vocab >= 180, got " + vocab.length);
 
 for (seed = 1; seed <= 20; seed++) {
   rng = engine.mulberry32(seed + 500);
