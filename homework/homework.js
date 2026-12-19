@@ -25,10 +25,12 @@
   var SLOW_LONG_MS = 2500;
 
   var app = document.getElementById("app");
-  var input = document.createElement("input");
+  var cameraInput = document.createElement("input");
+  var galleryInput = document.createElement("input");
   var sheetId = "";
   var resubmit = false;
   var busy = false;
+  var unlocking = false;
   var audioCtx = null;
   var pollTimer = null;
   var waitTimer = null;
@@ -37,11 +39,18 @@
   var pollId = "";
   var pollSince = 0;
 
-  input.type = "file";
-  input.accept = "image/*";
-  input.setAttribute("capture", "environment");
-  input.className = "hw-file";
-  input.addEventListener("change", onFile);
+  cameraInput.type = "file";
+  cameraInput.accept = "image/*";
+  cameraInput.setAttribute("capture", "environment");
+  cameraInput.className = "hw-file";
+  cameraInput.id = "hw-camera";
+  cameraInput.addEventListener("change", onFile);
+
+  galleryInput.type = "file";
+  galleryInput.accept = "image/*";
+  galleryInput.className = "hw-file";
+  galleryInput.id = "hw-gallery";
+  galleryInput.addEventListener("change", onFile);
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -88,6 +97,12 @@
 
   document.addEventListener("pointerdown", unlockAudio);
 
+  if (window.KidsStars && KidsStars.onChange) {
+    KidsStars.onChange(function (res) {
+      if (res && (res.error === "locked" || res.error === "no_passcode_yet")) paintLockedBar();
+    });
+  }
+
   function speak(text) {
     try {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || !text) return;
@@ -121,11 +136,53 @@
     return btn;
   }
 
-  function shootLabel(text, keep) {
+  function tokenKey() {
+    return "kidsChat." + kidId() + ".token";
+  }
+
+  function readToken() {
+    try { return localStorage.getItem(tokenKey()) || ""; } catch (err) { return ""; }
+  }
+
+  function saveToken(value) {
+    if (!value) return;
+    try { localStorage.setItem(tokenKey(), String(value)); } catch (err) { /* the page can still continue */ }
+  }
+
+  function clearToken() {
+    try { localStorage.removeItem(tokenKey()); } catch (err) { /* ignore */ }
+  }
+
+  function mockOn() {
+    if (window.HomeworkCheck && HomeworkCheck.mockOn) return HomeworkCheck.mockOn();
+    try { return /(?:^|[?&])starsmock=1(?:&|$)/.test(window.location.search); } catch (err) { return false; }
+  }
+
+  function isLocked(res) {
+    return !!(res && (res.error === "locked" || res.error === "bad_token" || res.error === "token_expired"));
+  }
+
+  function needsUnlock() {
+    return !mockOn() && !readToken();
+  }
+
+  function paintLockedBar() {
+    var bar = document.getElementById("starbar");
+    if (bar && needsUnlock()) bar.textContent = "★";
+  }
+
+  function shootLabel(text, keep, input) {
     var label = el("label", "hw-shoot", text);
     label.addEventListener("click", function () { resubmit = !!keep; });
     label.appendChild(input);
     return label;
+  }
+
+  function photoActions(keep) {
+    var wrap = el("div", "hw-picks");
+    wrap.appendChild(shootLabel(keep ? "Fix it and take a new photo" : "Take a photo of your worksheet", keep, cameraInput));
+    wrap.appendChild(shootLabel(keep ? "Fix it and choose a photo" : "Choose a photo from your library", keep, galleryInput));
+    return wrap;
   }
 
   function messageFor(res) {
@@ -246,19 +303,143 @@
     app.appendChild(wrap);
   }
 
+  function showUnlock(message) {
+    stopPolling();
+    busy = false;
+    unlocking = false;
+    clearApp();
+    app.setAttribute("data-screen", "unlock");
+    app.removeAttribute("data-wait");
+    var name = (window.KIDS_CHAT && KIDS_CHAT.kidName) || "friend";
+    paintLockedBar();
+    app.appendChild(el("p", "hw-lead", "Unlock with your secret code"));
+    var hint = "Hi " + name + "! Type the family code to send homework photos.";
+    app.appendChild(el("p", "hw-note", hint));
+    var hear = hearButton("Unlock with your secret code. " + hint, "Hear it");
+    if (hear) app.appendChild(hear);
+
+    var box = el("div", "hw-lock");
+    var err = el("p", "hw-lock-error", message || "");
+    err.setAttribute("role", "alert");
+    var code = "";
+    var keypadOn = !(window.KIDS_CHAT && KIDS_CHAT.passcodeKeypad === false);
+    var dots = null;
+    var input = null;
+
+    function drawDots() {
+      if (!dots) return;
+      dots.textContent = "";
+      var n = Math.max(4, code.length);
+      var i;
+      for (i = 0; i < n; i += 1) dots.appendChild(el("span", "hw-dot" + (i < code.length ? " hw-dot-on" : "")));
+    }
+
+    function submit() {
+      if (unlocking || code.length < 1) return;
+      unlocking = true;
+      box.classList.add("hw-busy");
+      err.textContent = "";
+      var send = window.KidsChat && KidsChat.unlock
+        ? KidsChat.unlock(code)
+        : Promise.resolve({ ok: false, error: "asleep" });
+      send.then(function (res) {
+        unlocking = false;
+        box.classList.remove("hw-busy");
+        if (res && res.ok && (res.token || readToken())) {
+          if (res.token) saveToken(res.token);
+          if (window.KidsStars && KidsStars.balance) KidsStars.balance();
+          startHomework();
+          return;
+        }
+        code = "";
+        drawDots();
+        if (input) input.value = "";
+        if (res && res.error === "no_passcode_yet") {
+          showStatus("message", "Ask a grown-up to set up stars");
+          return;
+        }
+        if (res && res.error === "wrong_passcode") err.textContent = "Oops! That's not it. Try again.";
+        else if (res && res.error === "too_many_tries") err.textContent = "Too many tries. Ask a grown-up, or wait a few minutes.";
+        else err.textContent = "Hmm, that didn't work. Try again.";
+        box.classList.remove("hw-shake");
+        void box.offsetWidth;
+        box.classList.add("hw-shake");
+      }, function () {
+        unlocking = false;
+        box.classList.remove("hw-busy");
+        err.textContent = "Hmm, that didn't work. Try again.";
+      });
+    }
+
+    if (keypadOn) {
+      dots = el("div", "hw-dots");
+      dots.setAttribute("aria-label", "Code");
+      drawDots();
+      box.appendChild(dots);
+      box.appendChild(err);
+      var pad = el("div", "hw-keypad");
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"].forEach(function (key) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hw-key" + (key === "✓" ? " hw-key-go" : key === "⌫" ? " hw-key-back" : "");
+        btn.textContent = key;
+        btn.setAttribute("aria-label", key === "✓" ? "Done" : key === "⌫" ? "Delete" : key);
+        btn.addEventListener("click", function () {
+          err.textContent = "";
+          if (key === "⌫") code = code.slice(0, -1);
+          else if (key === "✓") return submit();
+          else if (code.length < 12) code += key;
+          drawDots();
+        });
+        pad.appendChild(btn);
+      });
+      box.appendChild(pad);
+    } else {
+      input = document.createElement("input");
+      input.className = "hw-code-input";
+      input.type = "password";
+      input.autocomplete = "off";
+      input.setAttribute("autocapitalize", "none");
+      input.setAttribute("aria-label", "Secret code");
+      input.maxLength = 64;
+      input.addEventListener("input", function () { code = input.value; err.textContent = ""; });
+      input.addEventListener("keydown", function (event) { if (event.key === "Enter") submit(); });
+      box.appendChild(input);
+      box.appendChild(err);
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "hw-shoot";
+      go.textContent = "Unlock";
+      go.addEventListener("click", submit);
+      box.appendChild(go);
+    }
+    app.appendChild(box);
+    speak("Unlock with your secret code.");
+  }
+
   function showPick() {
+    if (needsUnlock()) {
+      showUnlock();
+      return;
+    }
     stopPolling();
     clearApp();
     app.setAttribute("data-screen", "pick");
     app.removeAttribute("data-wait");
     app.appendChild(el("h1", "hw-title", "Homework"));
-    app.appendChild(el("p", "hw-lead", "Take a picture of one worksheet."));
-    var hear = hearButton("Take a picture of one worksheet.", "Hear it");
+    var lead = "Take a picture of one worksheet, or choose a photo you already took.";
+    app.appendChild(el("p", "hw-lead", lead));
+    var hear = hearButton(lead, "Hear it");
     if (hear) app.appendChild(hear);
-    app.appendChild(shootLabel("Take a photo of your worksheet", false));
-    speak("Take a picture of one worksheet.");
+    app.appendChild(photoActions(false));
+    speak(lead);
     window.HomeworkCheck.list().then(function (res) {
       if (app.getAttribute("data-screen") !== "pick") return;
+      if (isLocked(res)) {
+        clearToken();
+        showUnlock("Please type the secret code again.");
+        return;
+      }
       var sheets = (res && (res.sheets || res.homework || res.items)) || [];
       showHistory(sheets);
     }, function () { /* the camera still works without the list */ });
@@ -349,7 +530,11 @@
     app.appendChild(note);
     var hear = hearButton(text, "Hear it");
     if (hear) app.appendChild(hear);
-    app.appendChild(shootLabel("Take a photo of your worksheet", false));
+    if (needsUnlock()) {
+      showUnlock(text);
+      return;
+    }
+    app.appendChild(photoActions(false));
     speak(text);
   }
 
@@ -480,12 +665,12 @@
     }
 
     if (anyWrong(problems)) {
-      app.appendChild(shootLabel("Fix it and take a new photo", true));
+      app.appendChild(photoActions(true));
       app.appendChild(el("p", "hw-note", NEWLY));
       var noteHear = hearButton(NEWLY, "Hear it");
       if (noteHear) app.appendChild(noteHear);
     } else {
-      app.appendChild(shootLabel("Take a photo of your worksheet", false));
+      app.appendChild(photoActions(false));
     }
 
     speak(lines.join(" "));
@@ -533,7 +718,12 @@
       if (!res || res.error === "slow_down" || res.error === "asleep" || res.error === "server_error" || res.error === "not_configured" || res.error === "origin_not_allowed") {
         return;
       }
-      if (res.error === "locked" || res.error === "no_passcode_yet") {
+      if (isLocked(res)) {
+        clearToken();
+        showUnlock("Please type the secret code again.");
+        return;
+      }
+      if (res.error === "no_passcode_yet") {
         showStatus("message", messageFor(res));
         return;
       }
@@ -558,11 +748,16 @@
     pollTimer = setInterval(askStatus, POLL_MS);
   }
 
-  function onFile() {
+  function onFile(event) {
     if (busy) return;
+    var input = event && event.target ? event.target : galleryInput;
     var file = input.files && input.files[0];
     input.value = "";
     if (!file) return;
+    if (needsUnlock()) {
+      showUnlock();
+      return;
+    }
     busy = true;
     var earlier = resubmit ? sheetId : "";
     resubmit = false;
@@ -578,7 +773,12 @@
         showStatus("duplicate", res.message ? String(res.message) : DUPLICATE);
         return;
       }
-      if (res && res.sheet_id && res.ok !== false && res.error !== "locked" && res.error !== "no_passcode_yet") {
+      if (isLocked(res)) {
+        clearToken();
+        showUnlock("Please type the secret code again.");
+        return;
+      }
+      if (res && res.sheet_id && res.ok !== false && res.error !== "no_passcode_yet") {
         var since = Date.now();
         remember(String(res.sheet_id), since);
         beginPolling(String(res.sheet_id), since);
@@ -608,10 +808,17 @@
     app.appendChild(home);
   }
 
-  if (!homeworkOn()) showOff();
-  else {
+  function startHomework() {
+    if (needsUnlock()) {
+      paintLockedBar();
+      showUnlock();
+      return;
+    }
     var pending = readPending();
     if (pending) beginPolling(String(pending.sheetId), Number(pending.since) || Date.now());
     else showPick();
   }
+
+  if (!homeworkOn()) showOff();
+  else startHomework();
 })();

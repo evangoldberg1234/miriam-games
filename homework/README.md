@@ -6,7 +6,11 @@ Copy this `homework/` folder onto another child's site unchanged. It reads `kid`
 
 The page needs a `#starbar` element. Stars fly into it. Load `stars/stars.js` before `client.js`. Network calls go through `KidsStars.postJson`, which sends `token` and `kid`, saves a renewed token, and maps the same errors as the star ledger.
 
+If this browser has no token, or the server answers HTTP 401 (`locked`, `bad_token`, `token_expired`), Homework shows **Unlock with your secret code** on the page itself. The keypad posts the family code through `KidsChat.unlock`, which calls `kid-chat-send` and saves the token at `kidsChat.<kid>.token`. Chat and Homework stay in sync because they share that key. A 401 also clears the expired token so the next visit asks again.
+
 ## Photo
+
+The pick screen offers **Take a photo of your worksheet** (camera) and **Choose a photo from your library** (gallery, no `capture` attribute). iPad Safari and Android Chrome can use either a new picture or one already saved.
 
 The long side is at most 1600 pixels. The JPEG stays under 2MB. It is drawn through `createImageBitmap` (or an `Image`) so EXIF rotation is kept. `image_base64` is raw base64, without a `data:` prefix.
 

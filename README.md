@@ -62,6 +62,7 @@ node brain-break/test.js
 node questions/validate.js
 node level-test/test.js
 node tests/client-safety.test.js
+node tests/homework-ux.test.js
 ```
 
 ## Chat with Mirlil
