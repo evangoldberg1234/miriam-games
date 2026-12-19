@@ -1,12 +1,12 @@
-/* Rainbow Cats
+/* Rainbow Cats 3D
    Miriam's rules:
-   - Level 1 has 9 squares. Each next level adds 3 squares.
-   - Every square hides a rainbow cat, a rainbow, or nothing.
+   - Level 1 has 9 mystery boxes. Each next level adds 3 boxes.
+   - Every box hides a rainbow cat, a rainbow, or nothing.
    - Every board has at least 5 cats. Finding 5 cats wins the level.
    - A new cat is +5. The winning tap also awards a +5 bonus.
-   - Tapping a square again does not score again.
+   - Tapping a box again does not score again (tapping a found cat makes it do a happy hop!).
    - A rainbow opens a Brain Break, then the same board continues.
-   - An empty square costs one cat-food can. Each level starts with 5.
+   - An empty box costs one cat-food can. Each level starts with 5.
    - Losing all 5 cans ends the level. After the Brain Break, go back one level (never below 1).
    - A Brain Break also runs at the end of every win and loss.
 */
@@ -16,8 +16,9 @@
   var CAT_GOAL = 5;
   var START_CANS = 5;
   var SAVE_KEY = "miriam-rainbow-cats";
-  var RAINBOW_DELAY = 450;
-  var LEVEL_END_DELAY = 800;
+  var RAINBOW_DELAY = 650;
+  var WIN_END_DELAY = 1150;
+  var LOSE_END_DELAY = 950;
 
   var CAT_COLORS = [
     { name: "red", hex: "#ff4d4d" },
@@ -134,19 +135,21 @@
     var level = clampLevel(options.level);
     var score = clampScore(options.score);
     var board = [];
+    var foundColors = [];
     var cans = START_CANS;
     var catsFound = 0;
     var phase = "play";
     var tone = "info";
-    var message = "Find all five cats!";
+    var message = "Tap a magic box to find all 5 cats!";
 
     function begin() {
       cans = START_CANS;
       catsFound = 0;
+      foundColors = [];
       phase = "play";
       tone = "info";
       board = makeBoard(level, random);
-      message = "Find all five cats!";
+      message = "Tap a magic box to find all 5 cats!";
     }
 
     function copyTile(tile) {
@@ -168,6 +171,7 @@
         cans: cans,
         catsFound: catsFound,
         catGoal: CAT_GOAL,
+        foundColors: foundColors.slice(),
         phase: phase,
         tone: tone,
         message: message,
@@ -189,9 +193,9 @@
       var tile = board[index];
       if (tile.revealed) {
         tone = "info";
-        if (tile.kind === "cat") message = "You already found that cat!";
+        if (tile.kind === "cat") message = "Purr! You already found that cat!";
         else if (tile.kind === "rainbow") message = "You already found that rainbow!";
-        else message = "That square is already empty.";
+        else message = "That box is already open.";
         return { type: "again", kind: tile.kind };
       }
 
@@ -202,23 +206,25 @@
           tile.scored = true;
           score += 5;
           catsFound += 1;
+          foundColors.push(tile.color);
         }
         if (catsFound >= CAT_GOAL) {
           score += 5;
           phase = "win";
           tone = "win";
-          message = "All five cats! +5 and a +5 bonus!";
-          return { type: "win", level: level };
+          message = "All 5 rainbow cats! +5 and a +5 bonus!";
+          return { type: "win", level: level, color: tile.color };
         }
         tone = "cat";
-        message = "A rainbow cat! +5";
-        return { type: "cat", level: level };
+        var article = /^[aeiou]/i.test(tile.colorName) ? "an " : "a ";
+        message = "Yay! " + article.charAt(0).toUpperCase() + article.slice(1) + tile.colorName + " rainbow cat! +5";
+        return { type: "cat", level: level, color: tile.color };
       }
 
       if (tile.kind === "rainbow") {
         phase = "rainbow";
         tone = "rainbow";
-        message = "A rainbow! Brain break, then back to this level.";
+        message = "A magical rainbow! Brain break, then back to the cats!";
         return { type: "rainbow", level: level };
       }
 
@@ -231,7 +237,7 @@
         return { type: "lose", level: level };
       }
       tone = "empty";
-      message = "Empty! You lost one can of cat food.";
+      message = "Empty box! 1 cat food can gone.";
       return { type: "empty", level: level };
     }
 
@@ -246,7 +252,7 @@
     function advance() {
       level += 1;
       begin();
-      message = "Level " + level + "! Find all five cats!";
+      message = "Level " + level + "! Find all 5 rainbow cats!";
       return getState();
     }
 
@@ -254,8 +260,8 @@
       var failed = level;
       if (level > 1) level -= 1;
       begin();
-      if (failed <= 1) message = "Level 1 again! Find all five cats!";
-      else message = "Back to level " + level + "! Find all five cats!";
+      if (failed <= 1) message = "Level 1 again! Find all 5 rainbow cats!";
+      else message = "Back to Level " + level + "! Find all 5 rainbow cats!";
       return getState();
     }
 
@@ -281,67 +287,26 @@
     mulberry32: mulberry32
   };
 
-  function catSvg() {
+  /* ---------- HUD Rendering ---------- */
+  function catSlotSvg(fillColor, filled) {
+    var fill = filled ? fillColor : "#ede4f8";
+    var stroke = filled ? "#3a1d5c" : "#a895c4";
     return (
-      '<svg viewBox="0 0 100 100" class="art" aria-hidden="true" focusable="false">' +
-        '<polygon points="18,42 30,16 42,40" fill="rgba(255,255,255,0.35)" stroke="#3a1d5c" stroke-width="3" stroke-linejoin="round"/>' +
-        '<polygon points="82,42 70,16 58,40" fill="rgba(255,255,255,0.35)" stroke="#3a1d5c" stroke-width="3" stroke-linejoin="round"/>' +
-        '<polygon points="24,38 30,22 36,38" fill="#ffb3d9"/>' +
-        '<polygon points="76,38 70,22 64,38" fill="#ffb3d9"/>' +
-        '<ellipse cx="35" cy="50" rx="9" ry="11" fill="#fff" stroke="#3a1d5c" stroke-width="3"/>' +
-        '<ellipse cx="65" cy="50" rx="9" ry="11" fill="#fff" stroke="#3a1d5c" stroke-width="3"/>' +
-        '<circle cx="37" cy="52" r="4.2" fill="#3a1d5c"/>' +
-        '<circle cx="67" cy="52" r="4.2" fill="#3a1d5c"/>' +
-        '<circle cx="35.6" cy="50.2" r="1.5" fill="#fff"/>' +
-        '<circle cx="65.6" cy="50.2" r="1.5" fill="#fff"/>' +
-        '<ellipse cx="50" cy="72" rx="20" ry="14" fill="#fff" stroke="#3a1d5c" stroke-width="3"/>' +
-        '<polygon points="50,66 45.5,72 54.5,72" fill="#ff5c93" stroke="#3a1d5c" stroke-width="2" stroke-linejoin="round"/>' +
-        '<path d="M43 76 Q50 83 57 76" fill="none" stroke="#3a1d5c" stroke-width="3" stroke-linecap="round"/>' +
-        '<path d="M12 64 H32 M14 74 H30 M68 64 H88 M70 74 H86" fill="none" stroke="#3a1d5c" stroke-width="2.5" stroke-linecap="round"/>' +
+      '<svg viewBox="0 0 40 40" class="cat-slot-svg" aria-hidden="true">' +
+        '<polygon points="7,18 11,6 18,15" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+        '<polygon points="33,18 29,6 22,15" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+        '<circle cx="20" cy="23" r="13" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2.6"/>' +
+        (filled
+          ? '<circle cx="15.5" cy="21.5" r="2.2" fill="#3a1d5c"/>' +
+            '<circle cx="24.5" cy="21.5" r="2.2" fill="#3a1d5c"/>' +
+            '<circle cx="14.8" cy="20.8" r="0.8" fill="#ffffff"/>' +
+            '<circle cx="23.8" cy="20.8" r="0.8" fill="#ffffff"/>' +
+            '<polygon points="20,25.2 18,23.2 22,23.2" fill="#ff4d88"/>' +
+            '<path d="M17.2 27.6 Q20 30.2 22.8 27.6" fill="none" stroke="#3a1d5c" stroke-width="2" stroke-linecap="round"/>'
+          : '<circle cx="15.5" cy="22" r="1.5" fill="#b4a2ce"/>' +
+            '<circle cx="24.5" cy="22" r="1.5" fill="#b4a2ce"/>') +
       "</svg>"
     );
-  }
-
-  function rainbowSvg() {
-    return (
-      '<svg viewBox="0 0 100 100" class="art" aria-hidden="true" focusable="false">' +
-        '<path d="M12 74 A38 38 0 0 1 88 74" fill="none" stroke="#ff4d4d" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M20 74 A30 30 0 0 1 80 74" fill="none" stroke="#ff9a1f" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M28 74 A22 22 0 0 1 72 74" fill="none" stroke="#ffd60a" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M36 74 A14 14 0 0 1 64 74" fill="none" stroke="#2ec45a" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M44 74 A6 6 0 0 1 56 74" fill="none" stroke="#2f8cff" stroke-width="7" stroke-linecap="round"/>' +
-        '<circle cx="20" cy="78" r="11" fill="#fff" stroke="#3a1d5c" stroke-width="3"/>' +
-        '<circle cx="80" cy="78" r="11" fill="#fff" stroke="#3a1d5c" stroke-width="3"/>' +
-      "</svg>"
-    );
-  }
-
-  function pawSvg() {
-    return (
-      '<svg viewBox="0 0 100 100" class="art paw" aria-hidden="true" focusable="false">' +
-        '<circle cx="28" cy="38" r="9" fill="#b14cff"/>' +
-        '<circle cx="46" cy="28" r="9" fill="#5a4cff"/>' +
-        '<circle cx="66" cy="30" r="9" fill="#2f8cff"/>' +
-        '<circle cx="80" cy="44" r="8" fill="#2ec45a"/>' +
-        '<ellipse cx="52" cy="64" rx="22" ry="18" fill="#ff4d4d"/>' +
-      "</svg>"
-    );
-  }
-
-  function labelFor(tile) {
-    if (!tile.revealed) return "Covered square";
-    if (tile.kind === "cat") return tile.colorName + " cat, found";
-    if (tile.kind === "rainbow") return "Rainbow, found";
-    return "Empty square";
-  }
-
-  function artFor(tile) {
-    if (!tile.revealed) {
-      return '<span class="badge">' + pawSvg() + "</span>";
-    }
-    if (tile.kind === "cat") return catSvg();
-    if (tile.kind === "rainbow") return rainbowSvg();
-    return '<span class="empty-face" aria-hidden="true">Empty</span>';
   }
 
   function renderCans(cans) {
@@ -360,39 +325,51 @@
     }
   }
 
-  function render(state, justIndex) {
+  function renderCatSlots(foundColors, goal) {
+    var slots = document.getElementById("cat-slots");
+    var foundEl = document.getElementById("found");
+    var count = foundColors ? foundColors.length : 0;
+    if (foundEl) foundEl.textContent = count + " / " + goal;
+    if (!slots) return;
+    slots.setAttribute("aria-label", count + " of " + goal + " rainbow cats found");
+    var html = "";
+    var i;
+    for (i = 0; i < goal; i++) {
+      var filled = i < count;
+      html += '<span class="cat-slot' + (filled ? " filled" : "") + '">' + catSlotSvg(foundColors[i] || "", filled) + "</span>";
+    }
+    slots.innerHTML = html;
+  }
+
+  var lastRenderedScore = -1;
+
+  function renderHud(state, world) {
     var scoreEl = document.getElementById("score");
     var levelEl = document.getElementById("level");
-    var foundEl = document.getElementById("found");
+    var worldBadge = document.getElementById("world-emoji");
     var messageEl = document.getElementById("message");
-    var grid = document.getElementById("grid");
-    if (scoreEl) scoreEl.textContent = String(state.score);
+
+    if (scoreEl) {
+      scoreEl.textContent = String(state.score);
+      if (lastRenderedScore >= 0 && state.score > lastRenderedScore) {
+        scoreEl.classList.remove("bump");
+        void scoreEl.offsetWidth;
+        scoreEl.classList.add("bump");
+      }
+      lastRenderedScore = state.score;
+    }
     if (levelEl) levelEl.textContent = String(state.level);
-    if (foundEl) foundEl.textContent = "Cats found: " + state.catsFound + " / " + state.catGoal;
+    if (worldBadge && world && world.getThemeInfo) {
+      var theme = world.getThemeInfo();
+      worldBadge.textContent = theme.emoji;
+      worldBadge.title = theme.name;
+    }
+    renderCatSlots(state.foundColors || [], state.catGoal);
+    renderCans(state.cans);
+
     if (messageEl) {
       messageEl.textContent = state.message;
       messageEl.className = "message " + (state.tone || "info");
-    }
-    renderCans(state.cans);
-
-    if (!grid) return;
-    grid.className = "grid" + (state.phase === "play" ? "" : " locked");
-    grid.innerHTML = "";
-    var i;
-    for (i = 0; i < state.tiles.length; i++) {
-      var tile = state.tiles[i];
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "tile " + (tile.revealed ? tile.kind : "hidden");
-      if (tile.revealed && tile.kind === "cat") button.className += " cat-" + tile.colorName;
-      if (i === justIndex) button.className += " just-found";
-      button.setAttribute("data-index", String(i));
-      if (tile.revealed) button.setAttribute("data-kind", tile.kind);
-      button.setAttribute("aria-label", labelFor(tile));
-      if (state.phase !== "play") button.setAttribute("aria-disabled", "true");
-      if (tile.color) button.style.background = tile.color;
-      button.innerHTML = artFor(tile);
-      grid.appendChild(button);
     }
   }
 
@@ -432,9 +409,9 @@
   }
 
   function mountGame() {
-    var grid = document.getElementById("grid");
-    if (!grid || grid.getAttribute("data-ready") === "yes") return;
-    grid.setAttribute("data-ready", "yes");
+    var stage = document.getElementById("stage");
+    if (!stage || stage.getAttribute("data-ready") === "yes") return;
+    stage.setAttribute("data-ready", "yes");
 
     var saved = loadProgress();
     var game = createGame({
@@ -445,79 +422,136 @@
     if (/[?&]seed=\d+/.test(window.location.search || "")) {
       root.__rainbowCatsTest = game;
     }
+
+    var audio = root.RainbowCatsAudio;
     var ticket = 0;
+    var world = null;
 
-    render(game.getState(), -1);
-
-    function afterBreak(next) {
+    function afterBreak(next, rebuildBoard) {
+      if (world) world.setPaused(false);
       var state = next();
       saveProgress(state);
-      render(state, -1);
+      if (world) {
+        if (rebuildBoard) world.buildBoard(state);
+        else world.syncState(state, -1);
+      }
+      renderHud(state, world);
     }
 
-    function openBreak(won, level, delay, next) {
+    function openBreak(won, level, delay, next, rebuildBoard) {
       var mine = ++ticket;
       window.setTimeout(function () {
         if (mine !== ticket) return;
+        if (world) world.setPaused(true);
         levelEnd(won, level).then(function () {
           if (mine !== ticket) return;
-          afterBreak(next);
+          afterBreak(next, rebuildBoard);
         }, function () {
           if (mine !== ticket) return;
-          afterBreak(next);
+          afterBreak(next, rebuildBoard);
         });
       }, delay);
     }
 
-    function nudgeMessage() {
-      var message = document.getElementById("message");
-      if (!message || !message.scrollIntoView) return;
-      try {
-        message.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      } catch (err) {
-        message.scrollIntoView();
-      }
-    }
-
-    grid.addEventListener("click", function (event) {
-      var node = event.target;
-      while (node && node !== grid) {
-        if (node.classList && node.classList.contains("tile")) break;
-        node = node.parentNode;
-      }
-      if (!node || node === grid) return;
-      var index = Number(node.getAttribute("data-index"));
+    function handleTileTap(index) {
+      if (audio) audio.unlock();
       var result = game.tap(index);
       var state = game.getState();
-      render(state, index);
 
-      if (result.type === "cat" || result.type === "empty") {
+      if (result.type === "locked") return;
+
+      if (result.type === "again") {
+        renderHud(state, world);
+        if (world) world.bounceSpot(index);
+        if (result.kind === "cat" && audio) audio.playPurr();
+        return;
+      }
+
+      if (world) world.syncState(state, index);
+      renderHud(state, world);
+
+      if (result.type === "cat") {
         saveProgress(state);
+        if (audio) audio.playCat(state.catsFound);
+        return;
+      }
+      if (result.type === "empty") {
+        saveProgress(state);
+        if (audio) audio.playEmpty();
         return;
       }
       if (result.type === "rainbow") {
-        nudgeMessage();
+        if (audio) audio.playRainbow();
         openBreak(true, result.level, RAINBOW_DELAY, function () {
           return game.resume();
-        });
+        }, false);
         return;
       }
       if (result.type === "win") {
         saveProgress(state);
-        nudgeMessage();
-        openBreak(true, result.level, LEVEL_END_DELAY, function () {
+        if (audio) audio.playWin();
+        openBreak(true, result.level, WIN_END_DELAY, function () {
           return game.advance();
-        });
+        }, true);
         return;
       }
       if (result.type === "lose") {
         saveProgress(state);
-        nudgeMessage();
-        openBreak(false, result.level, LEVEL_END_DELAY, function () {
+        if (audio) audio.playLose();
+        openBreak(false, result.level, LOSE_END_DELAY, function () {
           return game.retreat();
-        });
+        }, true);
       }
-    });
+    }
+
+    try {
+      world = root.RainbowCats3D.create({
+        container: stage,
+        onTapTile: handleTileTap
+      });
+      world.buildBoard(game.getState());
+      root.__rainbowCats3D = {
+        world: world,
+        game: game,
+        tap: handleTileTap
+      };
+    } catch (err) {
+      /* Friendly fallback message if WebGL is somehow disabled */
+      stage.innerHTML = '<div class="rc-fallback"><p>Oops! 3D graphics could not start on this browser.</p></div>';
+    }
+
+    renderHud(game.getState(), world);
+
+    /* Sound toggle button */
+    var soundBtn = document.getElementById("btn-sound");
+    function paintSoundBtn() {
+      if (!soundBtn || !audio) return;
+      var muted = audio.isMuted();
+      soundBtn.textContent = muted ? "🔇" : "🔊";
+      soundBtn.setAttribute("aria-label", muted ? "Turn sound on" : "Turn sound off");
+      soundBtn.setAttribute("aria-pressed", muted ? "true" : "false");
+    }
+    paintSoundBtn();
+    if (soundBtn && audio) {
+      soundBtn.addEventListener("click", function () {
+        audio.toggleMuted();
+        paintSoundBtn();
+      });
+    }
+
+    /* Reset camera button */
+    var resetBtn = document.getElementById("btn-reset-view");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        if (audio) audio.playPop();
+        if (world) world.resetCamera();
+      });
+    }
+
+    /* Re-frame once fonts and kid-switcher finish mounting */
+    window.setTimeout(function () {
+      if (world) world.resize();
+    }, 180);
   }
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
