@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mirlil's World">
+  <meta name="theme-color" content="#8a3ffc">
+  <title>Mirlil's World · Miriam's Rainbow Arcade</title>
+  <link rel="icon" href="../apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="../brain-break/brain-break.css">
+  <link rel="stylesheet" href="../css/fit.css">
+  <link rel="stylesheet" href="game.css">
+  <script src="../js/fit.js"></script>
+  <script src="../js/kid-switch.js" defer></script>
+</head>
+<body class="game universe">
+  <header class="top au-kid-bar">
+    <span></span>
+  </header>
+  <canvas id="world-canvas" class="au-world-canvas" aria-label="Mirlil's World 3D scene"></canvas>
+
+  <header class="au-hud-top">
+    <div class="au-hud-cluster au-hud-left">
+      <a class="au-pill au-home-pill" href="../index.html" data-site-link aria-label="Back to Miriam's Rainbow Arcade">← Arcade</a>
+      <span class="au-brand-pill">🪐 Mirlil's World</span>
+    </div>
+
+    <nav class="au-mode-nav" role="tablist" aria-label="Mirlil's World modes">
+      <button type="button" class="au-mode-tab" id="tab-people" role="tab" aria-selected="false" aria-controls="panel-people" tabindex="-1">🧑 <span>People</span></button>
+      <button type="button" class="au-mode-tab" id="tab-houses" role="tab" aria-selected="false" aria-controls="panel-houses" tabindex="-1">🏠 <span>Houses</span></button>
+      <button type="button" class="au-mode-tab" id="tab-planets" role="tab" aria-selected="true" aria-controls="panel-planets">🪐 <span>Planets</span></button>
+      <button type="button" class="au-mode-tab" id="tab-skits" role="tab" aria-selected="false" aria-controls="panel-skits" tabindex="-1">🎬 <span>Skits</span></button>
+      <button type="button" class="au-mode-tab" id="tab-games" role="tab" aria-selected="false" aria-controls="panel-games" tabindex="-1">🎮 <span>Games</span></button>
+    </nav>
+
+    <div class="au-hud-cluster au-hud-right">
+      <label class="au-search-bar" aria-label="Search Mirlil's World">
+        <span aria-hidden="true">🔍</span>
+        <input type="search" id="au-search-input" class="au-search-input" placeholder="Search…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search items, hair, outfits, worlds, pals, skits, and trivia">
+      </label>
+      <button type="button" id="au-search-btn" class="au-pill au-icon-pill au-search-trigger" aria-label="Open Search">🔍</button>
+      <button type="button" id="profile-switch" class="au-profile-btn">Miriam</button>
+      <button type="button" id="world-phone" class="au-pill au-phone-btn">📞 <span class="au-pill-txt">Phone</span></button>
+      <button type="button" id="leaderboard" class="au-pill au-board-btn">🏆 <span class="au-pill-txt">Board</span></button>
+      <button type="button" id="style-mode-toggle" class="au-pill au-style-pill" aria-pressed="true" aria-label="Switch between Realistic and Classic 3D look">✨ <span class="au-pill-txt">Realistic</span></button>
+      <button type="button" id="sfx-toggle" class="au-pill au-icon-pill" aria-label="Mute sound effects">🔊</button>
+      <p class="starbar au-star-pill" id="starbar" data-needs="stars" aria-label="Star balance">★</p>
+    </div>
+  </header>
+
+  <div class="au-viewport-open">
+    <div id="au-quick-tools" class="au-quick-tools" aria-label="3D controls"></div>
+
+    <div id="au-skit-stage-ui" class="au-skit-stage-ui" aria-live="polite" hidden></div>
+
+    <div id="au-game-hud" class="au-game-hud" hidden>
+      <span class="au-gh-stat au-gh-score">⭐ 0 / 8</span>
+      <span class="au-gh-stat au-gh-time">⏱ 0:00</span>
+      <span class="au-gh-stat au-gh-hearts">❤️❤️❤️</span>
+      <button type="button" class="au-gh-exit">✕ Exit</button>
+    </div>
+
+    <div id="au-game-banner" class="au-game-banner" role="dialog" aria-label="Game result" hidden></div>
+
+    <div id="au-controls-layer" class="au-controls-layer" hidden>
+      <div id="au-stick" class="au-stick" role="application" aria-label="Virtual thumbstick to walk">
+        <div id="au-stick-knob" class="au-stick-knob"></div>
+      </div>
+      <button type="button" id="au-jump-btn" class="au-jump-btn" aria-label="Jump">SPACE / JUMP</button>
+    </div>
+  </div>
+
+  <aside id="au-drawer" class="au-drawer" aria-label="Creator tools">
+    <div class="au-drawer-head">
+      <button type="button" id="au-drawer-toggle" class="au-drawer-toggle" aria-expanded="true">▼ Hide Panel</button>
+    </div>
+    <main class="au-drawer-body" id="app">
+      <section id="panel-people" class="au-panel" role="tabpanel" aria-labelledby="tab-people" hidden></section>
+      <section id="panel-houses" class="au-panel" role="tabpanel" aria-labelledby="tab-houses" hidden></section>
+      <section id="panel-planets" class="au-panel" role="tabpanel" aria-labelledby="tab-planets"></section>
+      <section id="panel-skits" class="au-panel" role="tabpanel" aria-labelledby="tab-skits" hidden></section>
+      <section id="panel-games" class="au-panel" role="tabpanel" aria-labelledby="tab-games" hidden></section>
+    </main>
+  </aside>
+
+  <div id="au-search-modal" class="au-modal au-search-modal" role="dialog" aria-modal="true" aria-label="Search Mirlil's World" hidden>
+    <div class="au-board-head au-search-head">
+      <div class="au-search-modal-row">
+        <label class="au-search-modal-box">
+          <span aria-hidden="true">🔍</span>
+          <input type="search" id="au-search-modal-input" class="au-search-modal-input" placeholder="Search hair, jackets, colors, worlds, pals, skits, trivia…" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search Mirlil's World">
+        </label>
+        <button type="button" id="au-search-close" class="au-btn" aria-label="Close Search">Close</button>
+      </div>
+      <div id="au-search-filters" class="au-row au-search-filters" role="group" aria-label="Filter search results"></div>
+    </div>
+    <div id="au-search-results" class="au-modal-body au-search-results" role="region" aria-label="Search results"></div>
+  </div>
+
+  <script src="../settings.js"></script>
+  <script src="sfx.js"></script>
+  <script src="catalog.js"></script>
+  <script src="palette.js"></script>
+  <script src="store.js"></script>
+  <script src="draw.js"></script>
+  <script src="world3d.js"></script>
+  <script src="maze.js"></script>
+  <script src="ui.js"></script>
+  <script src="face.js"></script>
+  <script src="people.js"></script>
+  <script src="houses.js"></script>
+  <script src="planets.js"></script>
+  <script src="skits.js"></script>
+  <script src="search.js"></script>
+  <script src="arcade.js"></script>
+  <script src="selfie.js"></script>
+  <script src="profiles.js"></script>
+  <script src="phone-voice.js"></script>
+  <script src="phone.js"></script>
+  <script src="leaderboard.js"></script>
+  <script src="../brain-break/brain-break.js"></script>
+  <script src="../stars/stars.js"></script>
+  <script type="module" src="three/engine.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

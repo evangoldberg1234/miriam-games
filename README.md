@@ -57,11 +57,16 @@ JoyceBrainBreaks.levelEnd({ won: false, level: levelNumber }).then(function () {
 
 (The global is named `JoyceBrainBreaks` because the module is shared with Joyce's site. Miriam and Joyce each have their own saved levels for math, word problems, word match, and the weekly Torah portion, and they can switch players on the break screen.)
 
+Mirlil's World (`mirlils-world/`) is a 3D toybox: make people, houses, and planets, then explore and play mini-games. A Brain Break runs when a mini-game ends.
+
 ```bash
 node brain-break/test.js
 node questions/validate.js
 node level-test/test.js
 node tests/client-safety.test.js
+node mirlils-world/check.test.js
+node mirlils-world/creative.test.js
+node mirlils-world/phone-voice.test.js
 ```
 
 ## Chat with Mirlil
