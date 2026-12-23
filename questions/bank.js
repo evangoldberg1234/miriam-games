@@ -13,9 +13,9 @@
     { id: "parsha", title: "Parsha", emoji: "📜", about: "Torah stories and holidays." }
   ];
 
-  /* Distinct prompts specFor can build at each level. Every level is
-     larger than 9, so the practice window stays at 8. */
-  var MATH_POOL = { 1: 20, 2: 20, 3: 45, 4: 54, 5: 106, 6: 64, 7: 377, 8: 30, 9: 92, 10: 120 };
+  /* Distinct prompts specFor can build at each level. Levels are large
+     so Miriam works through a long deck before anything can repeat. */
+  var MATH_POOL = { 1: 40, 2: 40, 3: 60, 4: 80, 5: 140, 6: 120, 7: 250, 8: 120, 9: 150, 10: 180 };
 
   function lists() {
     return {
@@ -112,7 +112,8 @@
   function recentLimit(subject, level) {
     var pool = poolSize(subject, level);
     if (pool <= 1) return 0;
-    return Math.min(8, pool - 1);
+    if (subject === "math") return Math.min(60, pool - 1);
+    return pool - 1;
   }
 
   /* recentKeys is a flat ring: id, prompt, id, prompt, ...
@@ -135,13 +136,14 @@
     return avoid;
   }
 
-  function rememberRecent(recentKeys, question) {
+  function rememberRecent(recentKeys, question, maxItems) {
     var ring = (recentKeys || []).slice();
     if (question && question.id != null && question.id !== "") ring.push(String(question.id));
     if (question && question.prompt && String(question.prompt) !== String(question.id)) {
       ring.push(String(question.prompt));
     }
-    var max = 8 * 2;
+    var cap = Math.max(8, Math.round(Number(maxItems) || 120));
+    var max = cap * 2;
     if (ring.length > max) ring = ring.slice(ring.length - max);
     return ring;
   }
@@ -160,10 +162,88 @@
     });
   }
 
+  var MATH_TOPICS = [
+    { level: 1, title: "Addition within 5 & Easy Stories", keys: "add addition plus sum story word problem within 5 easy" },
+    { level: 2, title: "Subtraction within 6 & Basic Shapes", keys: "subtract subtraction minus difference shapes sides triangle square rectangle" },
+    { level: 3, title: "Make a Ten & Skip Counting by 2s/10s", keys: "make 10 ten skip counting 2s 10s missing addend addition" },
+    { level: 4, title: "Skip Counting by 5s, Coins & Corners", keys: "skip counting 5s money coins cents pennies nickels dimes shapes corners subtraction" },
+    { level: 5, title: "Doubles, Place Value & Within 20", keys: "double near double place value tens ones within 20 mental math missing addend" },
+    { level: 6, title: "Time, Quarters & Two-Digit No Regroup", keys: "time clock minutes money quarters cents skip counting 3s missing addend two digit" },
+    { level: 7, title: "Regrouping, Digit Value & Making Change", keys: "regrouping carry borrow place value hundreds tens change money chain mental math" },
+    { level: 8, title: "Equal Groups, Multiply 2s/5s/10s & Elapsed Time", keys: "multiply multiplication times equal groups elapsed time clock regrouping skip counting" },
+    { level: 9, title: "Multiplication, Division & Perimeter", keys: "multiply multiplication division divide equal groups perimeter shapes rectangle square place value" },
+    { level: 10, title: "Order of Operations, Fractions & Challenge", keys: "fractions half third quarter multiply missing factor 3-digit challenge enrichment word problem" }
+  ];
+
+  function stripNikud(text) {
+    return String(text || "").replace(/[\u0591-\u05C7]/g, "");
+  }
+
+  function normSearch(text) {
+    return stripNikud(text).toLowerCase().trim();
+  }
+
+  function search(query, limit) {
+    var q = normSearch(query);
+    if (!q) return [];
+    var cap = Math.max(1, Math.min(50, Number(limit) || 20));
+    var results = [];
+    var tokens = q.split(/\s+/).filter(Boolean);
+    var active = subjects().map(function (s) { return s.id; });
+
+    function matchesAll(hay) {
+      var n = normSearch(hay);
+      for (var t = 0; t < tokens.length; t++) {
+        if (n.indexOf(tokens[t]) === -1) return false;
+      }
+      return true;
+    }
+
+    if (active.indexOf("math") !== -1) {
+      MATH_TOPICS.forEach(function (topic) {
+        if (results.length >= cap) return;
+        if (matchesAll(topic.title + " " + topic.keys + " math level " + topic.level)) {
+          results.push({
+            kind: "topic",
+            subject: "math",
+            level: topic.level,
+            title: "Math · Level " + topic.level + ": " + topic.title,
+            snippet: "Practice " + topic.title
+          });
+        }
+      });
+    }
+
+    var allBanks = lists();
+    Object.keys(allBanks).forEach(function (subject) {
+      if (active.indexOf(subject) === -1) return;
+      var items = allBanks[subject] || [];
+      for (var i = 0; i < items.length && results.length < cap; i++) {
+        var it = items[i];
+        var hay = [subject, it.id, it.prompt, it.answer, it.explain].join(" ");
+        if (matchesAll(hay)) {
+          results.push({
+            kind: "question",
+            subject: subject,
+            level: it.level,
+            id: it.id,
+            title: it.prompt,
+            snippet: subject.charAt(0).toUpperCase() + subject.slice(1) + " · Level " + it.level,
+            item: shuffledCopy(it, Math.random)
+          });
+        }
+      }
+    });
+
+    return results;
+  }
+
   root.QuestionBank = {
     get subjects() { return subjects(); },
     lists: lists,
     pick: pick,
+    search: search,
+    MATH_TOPICS: MATH_TOPICS,
     poolSize: poolSize,
     recentLimit: recentLimit,
     avoidFromRecent: avoidFromRecent,

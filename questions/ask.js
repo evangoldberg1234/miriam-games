@@ -107,7 +107,7 @@
     var note = parent.querySelector("[data-note]");
     if (!note) return;
     if (correct) note.textContent = "Yes! " + question.explain;
-    else note.textContent = "Almost! " + question.explain;
+    else note.textContent = "Nice try! The answer is " + question.answer + ". " + question.explain;
   }
 
   root.Ask = { render: render, lock: lock, voiceFor: voiceFor, _shuffle: shuffle };

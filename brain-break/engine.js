@@ -116,7 +116,149 @@
       math: freshSubject(advanced ? 4 : 1),
       words: freshSubject(advanced ? 4 : 1),
       translate: freshSubject(advanced ? 2 : 1),
-      parsha: freshSubject(advanced ? 2 : 1)
+      parsha: freshSubject(advanced ? 2 : 1),
+      seen: freshSeen()
+    };
+  }
+
+  function freshSeen() {
+    return { math: [], words: [], translate: [], parsha: [] };
+  }
+
+  function seenList(seenObj, subject) {
+    if (!seenObj || typeof seenObj !== "object") return [];
+    return Array.isArray(seenObj[subject]) ? seenObj[subject] : [];
+  }
+
+  function avoidFromSeen(seenObj, subject, limit) {
+    var list = seenList(seenObj, subject);
+    var cap = Math.max(0, limit || 80);
+    var slice = cap ? list.slice(Math.max(0, list.length - cap)) : list.slice();
+    var map = {};
+    for (var i = 0; i < slice.length; i++) {
+      if (slice[i]) map[slice[i]] = true;
+    }
+    if (list.length) map._last = [list[list.length - 1]];
+    return map;
+  }
+
+  function rememberSeen(seenObj, subject, key, maxLen) {
+    var next = {};
+    ["math", "words", "translate", "parsha"].forEach(function (name) {
+      next[name] = seenList(seenObj, name).slice();
+    });
+    if (key != null && key !== "") {
+      var k = String(key);
+      if (next[subject].indexOf(k) === -1) next[subject].push(k);
+      else {
+        next[subject] = next[subject].filter(function (v) { return v !== k; });
+        next[subject].push(k);
+      }
+      var cap = Math.max(10, maxLen || 160);
+      if (next[subject].length > cap) next[subject] = next[subject].slice(next[subject].length - cap);
+    }
+    return next;
+  }
+
+  function scoreboardCategory(subject) {
+    var s = String(subject || "").toLowerCase();
+    if (s === "math" || s === "words") return "math";
+    if (s === "parsha") return "parsha";
+    return "language";
+  }
+
+  function scoreboardKey(kidId) {
+    var id = String(kidId || "").trim().toLowerCase() || "miriam";
+    return "arcade-scoreboard." + id;
+  }
+
+  function emptyBoard() {
+    return {
+      math: { correct: 0, total: 0, streak: 0, best: 0 },
+      parsha: { correct: 0, total: 0, streak: 0, best: 0 },
+      language: { correct: 0, total: 0, streak: 0, best: 0 },
+      streak: 0,
+      best: 0
+    };
+  }
+
+  function normalizeBoard(raw) {
+    var out = emptyBoard();
+    if (!raw || typeof raw !== "object") return out;
+    ["math", "parsha", "language"].forEach(function (cat) {
+      var got = raw[cat] && typeof raw[cat] === "object" ? raw[cat] : {};
+      var total = Math.max(0, Math.floor(Number(got.total) || 0));
+      var correct = Math.min(Math.max(0, Math.floor(Number(got.correct) || 0)), total);
+      var streak = Math.min(Math.max(0, Math.floor(Number(got.streak) || 0)), correct);
+      var best = Math.max(Math.max(0, Math.floor(Number(got.best) || 0)), streak);
+      out[cat] = { correct: correct, total: total, streak: streak, best: best };
+    });
+    out.streak = Math.max(0, Math.floor(Number(raw.streak) || 0));
+    out.best = Math.max(Math.max(0, Math.floor(Number(raw.best) || 0)), out.streak);
+    return out;
+  }
+
+  function recordBoard(board, subject, correct) {
+    var next = normalizeBoard(board);
+    var cat = scoreboardCategory(subject);
+    var bucket = next[cat];
+    bucket.total += 1;
+    if (correct) {
+      bucket.correct += 1;
+      bucket.streak += 1;
+      if (bucket.streak > bucket.best) bucket.best = bucket.streak;
+      next.streak += 1;
+      if (next.streak > next.best) next.best = next.streak;
+    } else {
+      bucket.streak = 0;
+      next.streak = 0;
+    }
+    return next;
+  }
+
+  function boardTotals(board) {
+    var b = normalizeBoard(board);
+    return {
+      correct: b.math.correct + b.parsha.correct + b.language.correct,
+      total: b.math.total + b.parsha.total + b.language.total,
+      streak: b.streak,
+      best: b.best
+    };
+  }
+
+  function createRound(questions, maxExtra) {
+    var list = (questions || []).slice();
+    return {
+      questions: list,
+      index: 0,
+      targetCorrect: list.length,
+      correctEarned: 0,
+      wrongCount: 0,
+      maxQuestions: list.length + (maxExtra == null ? 10 : maxExtra)
+    };
+  }
+
+  function answerRound(round, correct, makeReplacement) {
+    var added = null;
+    if (correct) {
+      round.correctEarned += 1;
+    } else {
+      round.wrongCount += 1;
+      if (round.correctEarned < round.targetCorrect && round.questions.length < round.maxQuestions) {
+        var current = round.questions[round.index];
+        if (typeof makeReplacement === "function" && current) {
+          added = makeReplacement(current.subject, current);
+          if (added) round.questions.push(added);
+        }
+      }
+    }
+    var done = round.correctEarned >= round.targetCorrect || round.index >= round.questions.length - 1;
+    return {
+      done: done,
+      correctEarned: round.correctEarned,
+      targetCorrect: round.targetCorrect,
+      wrongCount: round.wrongCount,
+      addedReplacement: added
     };
   }
 
@@ -217,8 +359,37 @@
     };
   }
 
-  function generateMath(level, rng) {
+  function isAvoided(avoid, key) {
+    return !!(avoid && key && avoid[key] === true);
+  }
+
+  function isLastKey(avoid, key) {
+    var last = avoid && avoid._last;
+    if (!last || !key) return false;
+    for (var i = 0; i < last.length; i++) {
+      if (last[i] === key) return true;
+    }
+    return false;
+  }
+
+  function generateMath(level, rng, avoid) {
     level = clampLevel(level, MAX.math);
+    avoid = avoid || {};
+    var built = null;
+    var spare = null;
+    for (var tries = 0; tries < 60; tries++) {
+      var candidate = buildMathCandidate(level, rng);
+      if (!isAvoided(avoid, candidate.prompt)) {
+        built = candidate;
+        break;
+      }
+      if (!isLastKey(avoid, candidate.prompt)) spare = candidate;
+    }
+    if (!built) built = spare || buildMathCandidate(level, rng);
+    return mathQuestion(level, rng, built.prompt, built.check, built.explain);
+  }
+
+  function buildMathCandidate(level, rng) {
     var a;
     var b;
     var c;
@@ -396,7 +567,7 @@
       }
     }
 
-    return mathQuestion(level, rng, prompt, check, explain);
+    return { prompt: prompt, check: check, explain: explain };
   }
 
   var ANIMALS = [
@@ -407,7 +578,15 @@
     ["bear", "apples"],
     ["frog", "crumbs"],
     ["bird", "seeds"],
-    ["bunny", "carrots"]
+    ["bunny", "carrots"],
+    ["squirrel", "acorns"],
+    ["duck", "pebbles"],
+    ["turtle", "leaves"],
+    ["hedgehog", "apples"],
+    ["penguin", "shells"],
+    ["bee", "flowers"],
+    ["monkey", "bananas"],
+    ["deer", "berries"]
   ];
 
   function noun(n, word) {
@@ -437,8 +616,24 @@
     };
   }
 
-  function generateWords(level, rng) {
+  function generateWords(level, rng, avoid) {
     level = clampLevel(level, MAX.words);
+    avoid = avoid || {};
+    var built = null;
+    var spare = null;
+    for (var tries = 0; tries < 60; tries++) {
+      var candidate = buildWordCandidate(level, rng);
+      if (!isAvoided(avoid, candidate.prompt)) {
+        built = candidate;
+        break;
+      }
+      if (!isLastKey(avoid, candidate.prompt)) spare = candidate;
+    }
+    if (!built) built = spare || buildWordCandidate(level, rng);
+    return wordQuestion(level, rng, built.prompt, built.check, built.explain);
+  }
+
+  function buildWordCandidate(level, rng) {
     var who = animal(rng);
     var name = who[0];
     var thing = who[1];
@@ -508,15 +703,16 @@
       explain = groups + " groups of " + each + " make " + total + ". Then " + total + " minus " + minus + " is " + (total - minus) + ".";
     }
 
-    return wordQuestion(level, rng, prompt, check, explain);
+    return { prompt: prompt, check: check, explain: explain };
   }
 
   function hasHebrew(text) {
     return /[\u0590-\u05FF]/.test(text);
   }
 
-  function generateTranslate(level, rng, dirIndex) {
+  function generateTranslate(level, rng, dirIndex, avoid) {
     level = clampLevel(level, MAX.translate);
+    avoid = avoid || {};
     var dirs = activeDirs();
     var index = ((dirIndex % dirs.length) + dirs.length) % dirs.length;
     var pair = dirs[index];
@@ -529,17 +725,26 @@
       return word.level <= cap;
     });
     if (pool.length < 3) pool = vocab.filter(function (word) { return word.level <= 1; });
+    var freshPool = pool.filter(function (word) {
+      return !isAvoided(avoid, word.id + ":" + from + "-" + to) && !isAvoided(avoid, word.id);
+    });
+    if (!freshPool.length) {
+      freshPool = pool.filter(function (word) {
+        return !isLastKey(avoid, word.id + ":" + from + "-" + to) && !isLastKey(avoid, word.id);
+      });
+    }
+    var pickPool = freshPool.length ? freshPool : pool;
     var choiceCount = hebrew ? 3 : 4;
-    var avoid = { bird: "dove", dove: "bird" };
-    var correct = pool[randInt(rng, 0, pool.length - 1)];
+    var pairAvoid = { bird: "dove", dove: "bird", sky_star: "star", star: "sky_star" };
+    var correct = pickPool[randInt(rng, 0, pickPool.length - 1)];
     var used = {};
     used[correct[to]] = true;
     var choices = [correct[to]];
     var guard = 0;
-    while (choices.length < choiceCount && guard < 80) {
+    while (choices.length < choiceCount && guard < 100) {
       guard += 1;
       var other = pool[randInt(rng, 0, pool.length - 1)];
-      if (avoid[correct.id] === other.id) continue;
+      if (pairAvoid[correct.id] === other.id) continue;
       if (!used[other[to]]) {
         used[other[to]] = true;
         choices.push(other[to]);
@@ -547,6 +752,7 @@
     }
     return {
       question: {
+        id: correct.id + ":" + from + "-" + to,
         subject: "translate",
         level: level,
         prompt: "Which " + LANG[to] + " word matches this " + LANG[from] + " word?",
@@ -604,23 +810,33 @@
     return reading.title || "Torah";
   }
 
-  function pickParsha(level, rng, reading) {
+  function pickParsha(level, rng, reading, avoid) {
     level = clampLevel(level, MAX.parsha);
+    avoid = avoid || {};
     var bank = root.BB_PARSHA_QUESTIONS || [];
     var ids = reading && reading.ids ? reading.ids : [];
-    var pool = bank.filter(function (item) {
-      return ids.indexOf(item.parsha) !== -1 && item.level === level;
+    var allForReading = bank.filter(function (item) {
+      return ids.indexOf(item.parsha) !== -1;
     });
-    if (!pool.length) {
-      pool = bank.filter(function (item) {
-        return ids.indexOf(item.parsha) !== -1;
-      });
-    }
-    if (!pool.length) {
-      pool = bank.filter(function (item) {
+    if (!allForReading.length) {
+      allForReading = bank.filter(function (item) {
         return item.parsha === "general";
       });
     }
+    var pool = allForReading.filter(function (item) {
+      return item.level === level && !isAvoided(avoid, item.id);
+    });
+    if (!pool.length) {
+      pool = allForReading.filter(function (item) {
+        return !isAvoided(avoid, item.id);
+      });
+    }
+    if (!pool.length) {
+      pool = allForReading.filter(function (item) {
+        return !isLastKey(avoid, item.id);
+      });
+    }
+    if (!pool.length) pool = allForReading.slice();
     var picked = pool[randInt(rng, 0, pool.length - 1)];
     var names = root.BB_PARSHA_NAMES || {};
     var label = names[picked.parsha] || readingTitle(reading);
@@ -766,7 +982,18 @@
     effectiveLevel: effectiveLevel,
     mapTestLevel: mapTestLevel,
     seedPlan: seedPlan,
-    applySeed: applySeed
+    applySeed: applySeed,
+    freshSeen: freshSeen,
+    avoidFromSeen: avoidFromSeen,
+    rememberSeen: rememberSeen,
+    scoreboardCategory: scoreboardCategory,
+    scoreboardKey: scoreboardKey,
+    emptyBoard: emptyBoard,
+    normalizeBoard: normalizeBoard,
+    recordBoard: recordBoard,
+    boardTotals: boardTotals,
+    createRound: createRound,
+    answerRound: answerRound
   };
 
   if (typeof module !== "undefined" && module.exports) {
