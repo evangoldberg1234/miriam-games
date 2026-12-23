@@ -298,3 +298,55 @@
     transform: none;
   }
 }
+
+.bb-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: #f0f7ff;
+  border: 3px solid #1d4e96;
+}
+
+.bb-board-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.bb-pill,
+.bb-cat {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bb-pill {
+  background: #fff;
+  border: 2px solid #1d4e96;
+  color: #16356b;
+}
+
+.bb-pill.is-hot {
+  background: #fff3c4;
+}
+
+.bb-cat {
+  background: rgba(255, 255, 255, 0.7);
+  color: #3d6494;
+  border: 2px solid transparent;
+}
+
+.bb-cat.is-active {
+  background: #fff;
+  border-color: #1d4e96;
+  color: #16356b;
+}

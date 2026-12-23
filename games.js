@@ -47,5 +47,12 @@ const MIRIAM_GAMES = [
     about: "Find the rainbow cats!",
     href: "rainbow-cats/index.html",
     color: "violet"
+  },
+  {
+    title: "Mirlil's World",
+    emoji: "🪐",
+    about: "Create 3D people, houses, and planets, then explore and play 3D mini-games.",
+    href: "mirlils-world/index.html",
+    color: "indigo"
   }
 ];

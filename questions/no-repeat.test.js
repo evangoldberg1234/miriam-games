@@ -26,7 +26,8 @@ assert.strictEqual(Ask._shuffle, require("./shuffle.js"));
 function practiceRun(subject, level, times) {
   var limit = bank.recentLimit(subject, level);
   var pool = bank.poolSize(subject, level);
-  assert.strictEqual(limit, Math.min(8, Math.max(0, pool - 1)));
+  var expectedLimit = subject === "math" ? Math.min(60, Math.max(0, pool - 1)) : Math.max(0, pool - 1);
+  assert.strictEqual(limit, expectedLimit);
   var ring = [];
   var ids = [];
   var prompts = [];
@@ -43,7 +44,7 @@ function practiceRun(subject, level, times) {
     if (idWindow.indexOf(question.id) !== -1 || promptWindow.indexOf(question.prompt) !== -1) within += 1;
     ids.push(question.id);
     prompts.push(question.prompt);
-    ring = bank.rememberRecent(ring, question);
+    ring = bank.rememberRecent(ring, question, Math.max(limit + 1, pool));
   }
   console.log(
     subject + " level " + level +
