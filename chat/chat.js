@@ -238,6 +238,9 @@
     if (open) {
       unread = 0;
       badge.hidden = true;
+      token = load("token");
+      if (token && mode !== "chat") mode = "idle";
+      if (!token && mode === "chat") mode = "idle";
       if (mode === "idle" || mode === "sleeping" || mode === "nocode") start();
       else if (mode === "chat") { renderChat(); schedulePoll(0); focusInput(); }
     } else {
@@ -247,6 +250,7 @@
 
   function start() {
     if (!KID || !cfg.functionsUrl) return showSleeping();
+    token = load("token");
     showChecking();
     if (token) {
       mode = "chat";
@@ -655,6 +659,7 @@
     /* No address, or chat turned off in settings: do not show the bubble. */
     if (user.chat === false || !cfg.functionsUrl || !KID) return;
     document.body.appendChild(root);
+    token = load("token");
     // Returning kid with a saved token: check quietly for replies so the bubble can show a badge.
     if (token && cfg.functionsUrl && KID) { mode = "chat"; poll(true); }
   }
@@ -672,6 +677,20 @@
     requestGame: function (text, o) {
       setOpen(true);
       if (mode === "chat") send(text, { game: true, forFriend: !!(o && o.forFriend) });
+    },
+    /** Unlock this device with the family code. Homework uses the same token key as chat. */
+    unlock: function (code) {
+      code = String(code || "");
+      if (!KID || !cfg.functionsUrl) return Promise.resolve({ ok: false, error: "not_configured", status: 0 });
+      if (!sessionId) { sessionId = uuid(); save("session", sessionId); }
+      return api("kid-chat-send", { passcode: code, session_id: sessionId }).then(function (r) {
+        if (r && r.ok && r.token) {
+          token = r.token;
+          save("token", token);
+          mode = "chat";
+        }
+        return r;
+      });
     }
   };
 })();

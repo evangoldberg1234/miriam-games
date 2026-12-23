@@ -64,6 +64,7 @@ node brain-break/test.js
 node questions/validate.js
 node level-test/test.js
 node tests/client-safety.test.js
+node tests/homework-ux.test.js
 node mirlils-world/check.test.js
 node mirlils-world/creative.test.js
 node mirlils-world/phone-voice.test.js
