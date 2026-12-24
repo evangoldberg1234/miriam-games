@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Super Cat Bros">
+  <meta name="theme-color" content="#8a3ffc">
+  <title>Super Cat Bros · Miriam's Rainbow Arcade</title>
+  <link rel="icon" href="../apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="../brain-break/brain-break.css">
+  <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="../css/fit.css">
+  <script src="../js/fit.js"></script>
+  <script src="../js/kid-switch.js" defer></script>
+</head>
+<body class="game cb-body" data-page="Super Cat Bros">
+  <header class="top cb-top">
+    <div class="cb-top-left">
+      <a class="cb-back" href="../index.html" aria-label="Back to Miriam's Rainbow Arcade">← Arcade</a>
+      <button type="button" id="btn-map" class="cb-icon-btn" aria-label="Pause and level map" title="Map">🗺️</button>
+    </div>
+
+    <div class="cb-hud-strip" aria-label="Game stats">
+      <span class="cb-pill"><span id="hud-power" aria-hidden="true">🐾</span> <strong id="hud-level">1-1</strong></span>
+      <span class="cb-pill" aria-label="Fish treats">🐟 <strong id="hud-treats">0</strong></span>
+      <span class="cb-pill cb-hide-sm" aria-label="Kittens found">🐱 <strong id="hud-cats">0/3</strong></span>
+      <span class="cb-pill cb-hide-sm" aria-label="Score">★ <strong id="hud-score">0</strong></span>
+      <span class="cb-pill cb-lives" aria-label="Hearts"><strong id="hud-lives">♥♥♥</strong></span>
+    </div>
+
+    <div class="cb-top-right">
+      <p class="starbar cb-hide-sm" id="starbar" data-needs="stars" aria-label="Star balance">★</p>
+      <button type="button" id="btn-sound" class="cb-icon-btn" aria-label="Toggle sound" aria-pressed="false" title="Sound">🔊</button>
+      <span></span>
+    </div>
+  </header>
+
+  <main class="cb-stage-wrap">
+    <canvas id="game-canvas" class="cb-canvas" aria-label="Super Cat Bros game canvas"></canvas>
+
+    <!-- Multi-touch on-screen controls -->
+    <div id="touch-controls" class="cb-controls" hidden>
+      <div id="dpad-zone" class="cb-zone" role="group" aria-label="Movement controls">
+        <button type="button" class="cb-btn" data-act="left" aria-label="Move Left">◀</button>
+        <button type="button" class="cb-btn cb-btn-down" data-act="down" aria-label="Enter bonus pipe">▼</button>
+        <button type="button" class="cb-btn" data-act="right" aria-label="Move Right">▶</button>
+      </div>
+      <div id="action-zone" class="cb-zone" role="group" aria-label="Jump and yarn controls">
+        <button type="button" id="btn-yarn" class="cb-btn cb-btn-yarn" data-act="yarn" aria-label="Run or throw yarn">🧶</button>
+        <button type="button" class="cb-btn cb-btn-jump" data-act="jump" aria-label="Jump">JUMP</button>
+      </div>
+    </div>
+
+    <!-- End-of-level celebration / gentle retry banner -->
+    <div id="end-banner" class="cb-end-banner" role="status" aria-live="polite" hidden>
+      <div id="end-emoji" class="cb-end-emoji" aria-hidden="true">🐱</div>
+      <div id="end-title" class="cb-end-title">1-1 CLEARED!</div>
+      <div id="end-sub" class="cb-end-sub">Brain Break coming right up!</div>
+    </div>
+
+    <!-- World & 32-Level Map Overlay -->
+    <section id="map-overlay" class="cb-overlay" role="dialog" aria-modal="true" aria-label="Super Cat Bros world map">
+      <div class="cb-card">
+        <h1 class="cb-title">🐱 Super Cat Bros</h1>
+        <p class="cb-subtitle">8 Worlds • 32 Levels • Collect treats &amp; rescue every cat friend!</p>
+        <div id="map-congrats" class="cb-congrats" hidden>🎉 You rescued the Rainbow Cat Queen! All 8 worlds celebrate! 🎉</div>
+        <div id="map-stats" class="cb-stats-bar">🐱 0/32 Cats • 🐟 0 Treats</div>
+        <div>
+          <button type="button" id="btn-continue" class="cb-primary-btn">▶ Play 1-1 · Meadow Walk</button>
+        </div>
+
+        <div id="world-tabs" class="cb-world-tabs" role="tablist" aria-label="Select world"></div>
+        <h2 id="world-heading" class="cb-world-heading">🌻 World 1: Sunny Meadow</h2>
+        <div id="level-grid" class="cb-level-grid" aria-label="Select level"></div>
+
+        <div class="cb-toggles">
+          <button type="button" id="toggle-kid-mode" class="cb-chip-btn" aria-pressed="false">💖 Kid Mode: OFF</button>
+          <button type="button" id="toggle-unlock-all" class="cb-chip-btn" aria-pressed="false">🔒 Story Order</button>
+        </div>
+        <p class="cb-hint-line">Keyboard: Arrows/WASD move • Down on glowing pipes for secret treats • Space jump • X/Shift run &amp; throw yarn</p>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pause-overlay" class="cb-overlay" role="dialog" aria-modal="true" aria-label="Paused" hidden>
+      <div class="cb-card cb-pause-card">
+        <h2 class="cb-title">Paused</h2>
+        <div class="cb-pause-actions">
+          <button type="button" id="btn-resume" class="cb-primary-btn">▶ Keep Playing</button>
+          <button type="button" id="btn-restart" class="cb-secondary-btn">↺ Restart Level</button>
+          <button type="button" id="btn-to-map" class="cb-secondary-btn">🗺️ World Map</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../settings.js"></script>
+  <script src="../brain-break/brain-break.js"></script>
+  <script src="../stars/stars.js"></script>
+  <script src="sound.js"></script>
+  <script src="levels.js"></script>
+  <script src="engine.js"></script>
+  <script src="renderer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
