@@ -831,12 +831,15 @@
 
   function render(ctx, state, cssW, cssH) {
     /* On narrow portrait phones, zoom out slightly so players see ahead cleanly,
-       filling the sky margin above with the world's sky top color. */
-    var heightScale = cssH / WORLD_H;
+       filling the sky margin above with the world's sky top color.
+       Overlay thumb pads reserve a bottom band so the ground stays visible. */
+    var bottomPad = Math.max(0, Number(state.viewBottomPad) || 0);
+    var usableH = Math.max(180, cssH - bottomPad);
+    var heightScale = usableH / WORLD_H;
     var widthScale = cssW / 560;
     var scale = Math.max(0.55, Math.min(heightScale, Math.max(0.68, widthScale)));
     var viewW = cssW / scale;
-    var viewH = cssH / scale;
+    var viewH = usableH / scale;
     var offsetY = Math.max(0, viewH - WORLD_H);
     var grid = state.inBonus && state.bonusRoom ? state.bonusRoom.grid : state.grid;
     var worldW = grid[0].length * TILE;

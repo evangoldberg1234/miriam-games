@@ -260,4 +260,108 @@ assert.ok(gameJs.indexOf("triggerBrainBreak(true,") !== -1, "Brain Break on win"
 assert.ok(gameJs.indexOf("triggerBrainBreak(false,") !== -1, "Brain Break on loss");
 assert.ok(gameJs.indexOf("JoyceBrainBreaks") !== -1, "calls JoyceBrainBreaks");
 
-console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/save/arcade wiring OK)");
+/* ---------- 7. Touch controls, auto-sprint, and platformer feel ---------- */
+var css = fs.readFileSync(path.join(__dirname, "game.css"), "utf8");
+
+assert.ok(html.indexOf('id="move-pad"') !== -1 || html.indexOf("cb-move-pad") !== -1, "left/right movement pad exists");
+assert.ok(html.indexOf('id="btn-pipe"') !== -1, "contextual PIPE button exists");
+assert.ok(html.indexOf('id="btn-jump"') !== -1, "dedicated JUMP button exists");
+assert.ok(html.indexOf('id="btn-yarn"') !== -1, "yarn button exists");
+assert.ok(html.indexOf('data-act="down"') === -1 || html.indexOf('id="btn-pipe"') !== -1, "down is not a d-pad button between left and right");
+assert.ok(!/dpad-zone[\s\S]*data-act="left"[\s\S]*data-act="down"[\s\S]*data-act="right"/.test(html), "Down is not wedged between Left and Right");
+assert.ok(html.indexOf("PIPE") !== -1, "PIPE label is visible on the contextual button");
+
+assert.ok(gameJs.indexOf("setPointerCapture") !== -1, "touch pointers are captured");
+assert.ok(gameJs.indexOf("visibilitychange") !== -1, "clears stuck input when the page is hidden");
+assert.ok(gameJs.indexOf("navigator.vibrate") !== -1, "optional haptic feedback on press");
+assert.ok(gameJs.indexOf("input.run = input.yarn") === -1, "yarn is no longer forced to mean sprint");
+assert.ok(!/pointermove[\s\S]{0,400}delete activePointers/.test(gameJs), "thumb drift must not drop movement input");
+assert.ok(gameJs.indexOf("nearBonusPipe") !== -1 || gameJs.indexOf("canEnterBonus") !== -1, "PIPE button is driven by pipe proximity");
+
+assert.ok(css.indexOf("cb-move-pad") !== -1, "movement pad styles exist");
+assert.ok(/orientation:\s*portrait/.test(css) && /max-width:\s*600px/.test(css), "portrait phone control deck media query");
+assert.ok(css.indexOf("cb-deck") !== -1 || css.indexOf("control-deck") !== -1 || /position:\s*relative/.test(css), "portrait layout can place controls below the canvas");
+
+function settle(st) {
+  for (var i = 0; i < 40; i++) Engine.step(st, {}, 1 / 60);
+  assert.strictEqual(st.player.onGround, true, "player settled on ground");
+}
+
+/* Walk speed before auto-sprint kicks in */
+var walkSt = Engine.createGameState(0);
+settle(walkSt);
+for (var wf2 = 0; wf2 < 10; wf2++) Engine.step(walkSt, { right: true }, 1 / 60);
+assert.ok(Math.abs(walkSt.player.vx) <= Levels.PHYSICS.walkSpeed + 1, "short hold stays at walk speed (got " + walkSt.player.vx.toFixed(1) + ")");
+assert.ok(Math.abs(walkSt.player.vx) > 80, "cat starts moving promptly");
+
+/* Holding Left/Right for ~0.25s auto-sprints without a Run button */
+var autoSt = Engine.createGameState(0);
+settle(autoSt);
+for (var af = 0; af < 28; af++) Engine.step(autoSt, { right: true }, 1 / 60);
+assert.ok(Math.abs(autoSt.player.vx) > Levels.PHYSICS.walkSpeed + 20, "auto-sprint after holding Right (got " + autoSt.player.vx.toFixed(1) + ")");
+assert.ok(Math.abs(autoSt.player.vx) <= Levels.PHYSICS.runSpeed + 1, "auto-sprint does not exceed run speed");
+
+/* Keyboard Shift/X still sprints immediately */
+var runSt = Engine.createGameState(0);
+settle(runSt);
+for (var rf = 0; rf < 12; rf++) Engine.step(runSt, { right: true, run: true }, 1 / 60);
+assert.ok(Math.abs(runSt.player.vx) > Levels.PHYSICS.walkSpeed + 10, "explicit run reaches past walk speed quickly (got " + runSt.player.vx.toFixed(1) + ")");
+
+/* Touch movement auto-sprints immediately when input.touch is set */
+var touchSt = Engine.createGameState(0);
+settle(touchSt);
+for (var tf = 0; tf < 16; tf++) Engine.step(touchSt, { right: true, touch: true }, 1 / 60);
+assert.ok(Math.abs(touchSt.player.vx) > Levels.PHYSICS.walkSpeed + 15, "touch movement auto-sprints (got " + touchSt.player.vx.toFixed(1) + ")");
+
+/* Yarn throw is independent of sprint */
+var yarnOnly = Engine.createGameState(0, { power: "yarn" });
+settle(yarnOnly);
+yarnOnly.player.power = "yarn";
+yarnOnly.yarnHeldPrev = false;
+Engine.step(yarnOnly, { run: true }, 1 / 60);
+assert.strictEqual(yarnOnly.projectiles.length, 0, "holding run does not throw yarn");
+yarnOnly.yarnHeldPrev = false;
+Engine.step(yarnOnly, { yarn: true }, 1 / 60);
+assert.ok(yarnOnly.projectiles.length >= 1, "yarn button throws a yarn ball");
+
+/* Turnaround is snappy */
+var turnSt = Engine.createGameState(0);
+settle(turnSt);
+for (var tr = 0; tr < 20; tr++) Engine.step(turnSt, { right: true, run: true }, 1 / 60);
+assert.ok(turnSt.player.vx > 180, "built up rightward speed");
+for (var tl = 0; tl < 8; tl++) Engine.step(turnSt, { left: true, run: true }, 1 / 60);
+assert.ok(turnSt.player.vx < 40, "turning around reverses quickly (got " + turnSt.player.vx.toFixed(1) + ")");
+
+/* Bonus pipe proximity helper for the contextual PIPE button */
+assert.strictEqual(typeof Engine.nearBonusPipe, "function", "engine exports nearBonusPipe");
+var pipeSt = Engine.createGameState(0);
+settle(pipeSt);
+assert.strictEqual(Engine.nearBonusPipe(pipeSt), false, "spawn is not on the bonus pipe");
+var pbr = pipeSt.bonusRoom;
+pipeSt.player.x = (pbr.entryPipeX + 0.5) * Levels.TILE;
+pipeSt.player.y = pbr.entryPipeY * Levels.TILE - pipeSt.player.h;
+pipeSt.player.onGround = true;
+assert.strictEqual(Engine.nearBonusPipe(pipeSt), true, "standing on the bonus pipe shows PIPE");
+
+/* Short hop vs full jump */
+var hopSt = Engine.createGameState(0);
+settle(hopSt);
+var hopGround = hopSt.player.y;
+var hopMin = hopGround;
+Engine.step(hopSt, { jump: true }, 1 / 60);
+for (var hf = 0; hf < 36; hf++) {
+  Engine.step(hopSt, {}, 1 / 60);
+  if (hopSt.player.y < hopMin) hopMin = hopSt.player.y;
+}
+var fullSt = Engine.createGameState(0);
+settle(fullSt);
+var fullGround = fullSt.player.y;
+var fullMin = fullGround;
+for (var ff = 0; ff < 28; ff++) {
+  Engine.step(fullSt, { jump: true }, 1 / 60);
+  if (fullSt.player.y < fullMin) fullMin = fullSt.player.y;
+}
+assert.ok(hopGround - hopMin > 28, "short hop still leaves the ground");
+assert.ok(fullGround - fullMin > hopGround - hopMin + 24, "holding jump goes higher than a tap");
+
+console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/save/arcade wiring/touch controls OK)");

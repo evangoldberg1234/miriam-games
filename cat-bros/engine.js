@@ -245,6 +245,7 @@
         onGround: false,
         coyote: 0,
         jumpBuffer: 0,
+        moveHold: 0,
         power: startPower, // small | big | yarn
         starTimer: 0,
         invuln: 1.0,
@@ -1096,6 +1097,16 @@
     }
   }
 
+  function nearBonusPipe(state) {
+    var br = state.bonusRoom;
+    if (!br || state.inBonus || br.entered) return false;
+    var p = state.player;
+    if (!p.onGround) return false;
+    var pcx = (p.x + p.w / 2) / TILE;
+    var pby = (p.y + p.h) / TILE;
+    return pcx >= br.entryPipeX - 0.55 && pcx <= br.entryPipeX + 2.55 && Math.abs(pby - br.entryPipeY) < 0.5;
+  }
+
   function checkBonusPipes(state, input) {
     var br = state.bonusRoom;
     if (!br) return;
@@ -1273,15 +1284,22 @@
 
     /* Horizontal movement */
     var dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    var maxSp = input.run ? P.runSpeed : P.walkSpeed;
-    var accel = p.onGround ? 1550 : 1080;
+    if (dir !== 0) p.moveHold = (p.moveHold || 0) + dt;
+    else p.moveHold = 0;
+    var autoSprint = !!input.touch || (p.moveHold >= 0.25);
+    var sprinting = !!input.run || autoSprint;
+    var maxSp = sprinting ? P.runSpeed : P.walkSpeed;
+    var reversing = dir !== 0 && p.vx !== 0 && ((p.vx > 0 && dir < 0) || (p.vx < 0 && dir > 0));
+    var accel = reversing
+      ? (p.onGround ? 2700 : 1700)
+      : (p.onGround ? 1950 : 1240);
     if (dir !== 0) {
       p.facing = dir;
       p.vx += dir * accel * dt;
       p.vx = clamp(p.vx, -maxSp, maxSp);
-      p.anim += dt * (input.run ? 14 : 10);
+      p.anim += dt * (sprinting ? 14 : 10);
     } else {
-      var fric = p.onGround ? 1600 : 340;
+      var fric = p.onGround ? 1980 : 360;
       if (Math.abs(p.vx) <= fric * dt) p.vx = 0;
       else p.vx -= Math.sign(p.vx) * fric * dt;
     }
@@ -1305,13 +1323,13 @@
     }
 
     /* Variable jump height when releasing early */
-    if (!input.jump && p.vy < -240) {
-      p.vy *= 0.88;
+    if (!input.jump && p.vy < -260) {
+      p.vy *= 0.86;
     }
 
     /* Throw Yarn Ball! */
-    var yarnPressed = !!(input.yarn || input.run) && !state.yarnHeldPrev;
-    state.yarnHeldPrev = !!(input.yarn || input.run);
+    var yarnPressed = !!input.yarn && !state.yarnHeldPrev;
+    state.yarnHeldPrev = !!input.yarn;
     if (yarnPressed && p.power === "yarn" && p.yarnCooldown <= 0 && state.projectiles.length < 4) {
       state.projectiles.push({
         kind: "yarn",
@@ -1388,6 +1406,7 @@
     loseLife: loseLife,
     triggerBridgeDrop: triggerBridgeDrop,
     setPlayerPower: setPlayerPower,
-    activeGrid: activeGrid
+    activeGrid: activeGrid,
+    nearBonusPipe: nearBonusPipe
   };
 });

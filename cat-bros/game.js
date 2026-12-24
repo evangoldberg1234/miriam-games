@@ -24,9 +24,12 @@
   var lastTime = 0;
   var cssW = 800;
   var cssH = 600;
-  var activePointers = {};
+  var movePointer = null;
+  var actionPointers = {};
+  var pipePointer = null;
   var keyState = {};
   var breakInFlight = false;
+  var touchSprint = false;
 
   function queryLevelIndex() {
     var m = /[?&]level=([1-8]-[1-4])/.exec(window.location.search || "");
@@ -52,92 +55,190 @@
   }
 
   /* ---------- Input Handling (Multi-touch + Keyboard) ---------- */
-  var input = { left: false, right: false, down: false, jump: false, run: false, yarn: false };
+  var input = { left: false, right: false, down: false, jump: false, run: false, yarn: false, touch: false };
+
+  function haptic() {
+    try {
+      if (navigator.vibrate) navigator.vibrate(8);
+    } catch (err) { /* ignore unsupported or blocked vibration */ }
+  }
+
+  function anyAction(act) {
+    var ids = Object.keys(actionPointers);
+    for (var i = 0; i < ids.length; i++) {
+      if (actionPointers[ids[i]] === act) return true;
+    }
+    return false;
+  }
 
   function syncInput() {
-    var pLeft = false, pRight = false, pDown = false, pJump = false, pYarn = false;
-    Object.keys(activePointers).forEach(function (pid) {
-      var act = activePointers[pid];
-      if (act === "left") pLeft = true;
-      else if (act === "right") pRight = true;
-      else if (act === "down") pDown = true;
-      else if (act === "jump") pJump = true;
-      else if (act === "yarn") pYarn = true;
-    });
+    var pLeft = !!(movePointer && movePointer.horiz === "left");
+    var pRight = !!(movePointer && movePointer.horiz === "right");
+    var pDown = !!(movePointer && movePointer.down) || pipePointer != null;
+    var pJump = anyAction("jump");
+    var pYarn = anyAction("yarn");
+    touchSprint = !!(movePointer && (pLeft || pRight));
     input.left = pLeft || !!(keyState.ArrowLeft || keyState.KeyA);
     input.right = pRight || !!(keyState.ArrowRight || keyState.KeyD);
     input.down = pDown || !!(keyState.ArrowDown || keyState.KeyS);
     input.jump = pJump || !!(keyState.Space || keyState.ArrowUp || keyState.KeyW || keyState.KeyZ);
-    input.yarn = pYarn || !!(keyState.KeyX || keyState.KeyJ || keyState.ShiftLeft || keyState.ShiftRight);
-    input.run = input.yarn || !!(keyState.ShiftLeft || keyState.ShiftRight);
+    input.yarn = pYarn || !!(keyState.KeyX || keyState.KeyJ);
+    input.run = !!(keyState.ShiftLeft || keyState.ShiftRight || keyState.KeyX);
+    input.touch = touchSprint;
+  }
+
+  function updateButtonVisuals() {
+    var pad = document.getElementById("dpad-zone");
+    var jumpBtn = document.getElementById("btn-jump");
+    var yarnBtn = document.getElementById("btn-yarn");
+    var pipeBtn = document.getElementById("btn-pipe");
+    if (pad) {
+      pad.classList.toggle("is-left", !!(movePointer && movePointer.horiz === "left"));
+      pad.classList.toggle("is-right", !!(movePointer && movePointer.horiz === "right"));
+      pad.classList.toggle("is-down", !!(movePointer && movePointer.down));
+    }
+    if (jumpBtn) jumpBtn.classList.toggle("is-down", anyAction("jump"));
+    if (yarnBtn) yarnBtn.classList.toggle("is-down", anyAction("yarn"));
+    if (pipeBtn) pipeBtn.classList.toggle("is-down", pipePointer != null || !!(movePointer && movePointer.down));
   }
 
   function clearInputs() {
-    activePointers = {};
+    movePointer = null;
+    actionPointers = {};
+    pipePointer = null;
     keyState = {};
+    touchSprint = false;
     syncInput();
-    var btns = document.querySelectorAll(".cb-btn.is-down");
-    for (var i = 0; i < btns.length; i++) btns[i].classList.remove("is-down");
+    updateButtonVisuals();
+  }
+
+  function pointInRect(rect, x, y, pad) {
+    pad = pad || 0;
+    return x >= rect.left - pad && x <= rect.right + pad && y >= rect.top - pad && y <= rect.bottom + pad;
   }
 
   function bindTouchButtons() {
     var dpad = document.getElementById("dpad-zone");
     var actionZone = document.getElementById("action-zone");
+    var jumpHit = document.getElementById("jump-hit");
+    var yarnBtn = document.getElementById("btn-yarn");
+    var pipeBtn = document.getElementById("btn-pipe");
 
-    function updateButtonVisuals() {
-      var activeMap = {};
-      Object.keys(activePointers).forEach(function (pid) {
-        activeMap[activePointers[pid]] = true;
-      });
-      var btns = document.querySelectorAll("[data-act]");
-      for (var i = 0; i < btns.length; i++) {
-        var act = btns[i].getAttribute("data-act");
-        btns[i].classList.toggle("is-down", !!activeMap[act]);
-      }
+    function readMovePad(clientX, clientY) {
+      var rect = dpad.getBoundingClientRect();
+      var cx = rect.left + rect.width / 2;
+      var cy = rect.top + rect.height / 2;
+      var dx = clientX - cx;
+      var dy = clientY - cy;
+      var horiz;
+      if (dx < -8) horiz = "left";
+      else if (dx > 8) horiz = "right";
+      else horiz = (movePointer && movePointer.horiz) || (dx < 0 ? "left" : "right");
+      var down = dy > Math.max(26, rect.height * 0.34);
+      return { horiz: horiz, down: down };
     }
 
-    function actionAtPoint(container, clientX, clientY) {
-      var el = document.elementFromPoint(clientX, clientY);
-      if (el && container.contains(el)) {
-        var btn = el.closest("[data-act]");
-        if (btn) return btn.getAttribute("data-act");
-      }
-      return null;
+    function applyMove(clientX, clientY) {
+      if (!movePointer) return;
+      var next = readMovePad(clientX, clientY);
+      movePointer.horiz = next.horiz;
+      movePointer.down = next.down;
+      syncInput();
+      updateButtonVisuals();
     }
 
-    [dpad, actionZone].forEach(function (zone) {
-      if (!zone) return;
-      zone.addEventListener("pointerdown", function (ev) {
+    function actionFromPoint(clientX, clientY) {
+      if (yarnBtn) {
+        var yr = yarnBtn.getBoundingClientRect();
+        if (pointInRect(yr, clientX, clientY, 10)) return "yarn";
+      }
+      if (jumpHit) {
+        var jr = jumpHit.getBoundingClientRect();
+        if (pointInRect(jr, clientX, clientY, 12)) return "jump";
+      }
+      return "jump";
+    }
+
+    if (dpad) {
+      dpad.addEventListener("pointerdown", function (ev) {
         Audio.unlock();
         if (mode !== "playing") return;
         ev.preventDefault();
-        var act = actionAtPoint(zone, ev.clientX, ev.clientY);
-        if (act) {
-          activePointers[ev.pointerId] = act;
-          try { zone.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
-          syncInput();
-          updateButtonVisuals();
-        }
+        haptic();
+        movePointer = { id: ev.pointerId, horiz: "right", down: false };
+        try { dpad.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+        applyMove(ev.clientX, ev.clientY);
       });
-      zone.addEventListener("pointermove", function (ev) {
-        if (!(ev.pointerId in activePointers)) return;
+      dpad.addEventListener("pointermove", function (ev) {
+        if (!movePointer || ev.pointerId !== movePointer.id) return;
         ev.preventDefault();
-        var act = actionAtPoint(zone, ev.clientX, ev.clientY);
-        if (act) activePointers[ev.pointerId] = act;
-        else delete activePointers[ev.pointerId];
-        syncInput();
-        updateButtonVisuals();
+        applyMove(ev.clientX, ev.clientY);
       });
-      function release(ev) {
-        if (ev.pointerId in activePointers) {
-          delete activePointers[ev.pointerId];
+      function releaseMove(ev) {
+        if (movePointer && ev.pointerId === movePointer.id) {
+          movePointer = null;
           syncInput();
           updateButtonVisuals();
         }
       }
-      zone.addEventListener("pointerup", release);
-      zone.addEventListener("pointercancel", release);
-    });
+      dpad.addEventListener("pointerup", releaseMove);
+      dpad.addEventListener("pointercancel", releaseMove);
+    }
+
+    if (actionZone) {
+      actionZone.addEventListener("pointerdown", function (ev) {
+        Audio.unlock();
+        if (mode !== "playing") return;
+        ev.preventDefault();
+        haptic();
+        actionPointers[ev.pointerId] = actionFromPoint(ev.clientX, ev.clientY);
+        try { actionZone.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+        syncInput();
+        updateButtonVisuals();
+      });
+      actionZone.addEventListener("pointermove", function (ev) {
+        if (!(ev.pointerId in actionPointers)) return;
+        ev.preventDefault();
+        /* Keep the captured action even if the thumb drifts off the button. */
+        syncInput();
+        updateButtonVisuals();
+      });
+      function releaseAction(ev) {
+        if (ev.pointerId in actionPointers) {
+          delete actionPointers[ev.pointerId];
+          syncInput();
+          updateButtonVisuals();
+        }
+      }
+      actionZone.addEventListener("pointerup", releaseAction);
+      actionZone.addEventListener("pointercancel", releaseAction);
+    }
+
+    if (pipeBtn) {
+      pipeBtn.addEventListener("pointerdown", function (ev) {
+        Audio.unlock();
+        if (mode !== "playing") return;
+        ev.preventDefault();
+        haptic();
+        pipePointer = ev.pointerId;
+        try { pipeBtn.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+        syncInput();
+        updateButtonVisuals();
+      });
+      pipeBtn.addEventListener("pointermove", function (ev) {
+        if (pipePointer !== ev.pointerId) return;
+        ev.preventDefault();
+      });
+      function releasePipe(ev) {
+        if (pipePointer === ev.pointerId) {
+          pipePointer = null;
+          syncInput();
+          updateButtonVisuals();
+        }
+      }
+      pipeBtn.addEventListener("pointerup", releasePipe);
+      pipeBtn.addEventListener("pointercancel", releasePipe);
+    }
 
     /* Prevent iOS long-press menu / bounce inside controls */
     if (touchControls) {
@@ -164,6 +265,9 @@
       syncInput();
     });
     window.addEventListener("blur", clearInputs);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") clearInputs();
+    });
   }
 
   /* ---------- HUD ---------- */
@@ -195,6 +299,11 @@
     }
     if (yarnBtn) {
       yarnBtn.classList.toggle("is-glow", state.player.power === "yarn");
+    }
+    var pipeBtn = document.getElementById("btn-pipe");
+    if (pipeBtn) {
+      var showPipe = mode === "playing" && Engine.nearBonusPipe(state);
+      pipeBtn.hidden = !showPipe;
     }
   }
 
@@ -386,6 +495,17 @@
   }
 
   /* ---------- Canvas Resize & Render Loop ---------- */
+  function portraitDeckActive() {
+    return window.matchMedia("(orientation: portrait) and (max-width: 600px)").matches;
+  }
+
+  function layoutBottomPad() {
+    if (portraitDeckActive() || mode !== "playing") return 0;
+    if (!touchControls || touchControls.hidden) return 0;
+    var row = touchControls.querySelector(".cb-controls-row") || touchControls;
+    return Math.round(row.getBoundingClientRect().height + 8);
+  }
+
   function resize() {
     if (!canvas || !ctx) return;
     var rect = canvas.getBoundingClientRect();
@@ -402,9 +522,11 @@
     lastTime = now;
 
     if (mode === "playing" || mode === "ending") {
+      state.viewBottomPad = layoutBottomPad();
       Engine.step(state, input, dt);
       updateHud();
     } else if (mode === "map") {
+      state.viewBottomPad = 0;
       /* Gentle animated meadow camera behind the title/map! */
       state.time += dt;
       state.cameraX = 120 + Math.sin(state.time * 0.25) * 120;
@@ -492,6 +614,7 @@
       getState: function () { return state; },
       getMode: function () { return mode; },
       getSave: function () { return save; },
+      getInput: function () { return input; },
       startLevel: startLevel,
       openMap: openMap,
       forceWin: function () {
