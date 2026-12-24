@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Hangman">
+  <meta name="theme-color" content="#8a3ffc">
+  <title>Hangman · Miriam's Rainbow Arcade</title>
+  <link rel="icon" href="../apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="../css/site.css">
+  <link rel="stylesheet" href="../brain-break/brain-break.css">
+  <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="../css/fit.css">
+  <script src="../js/fit.js"></script>
+  <script src="/js/kid-switch.js" defer></script>
+</head>
+<body class="game hm-body" data-page="Hangman">
+  <div class="sky" aria-hidden="true">
+    <div class="rainbow">
+      <span class="band b1"></span>
+      <span class="band b2"></span>
+      <span class="band b3"></span>
+      <span class="band b4"></span>
+      <span class="band b5"></span>
+      <span class="band b6"></span>
+      <span class="band b7"></span>
+    </div>
+    <div class="cloud cloud-a"></div>
+    <div class="cloud cloud-b"></div>
+    <div class="cloud cloud-c"></div>
+  </div>
+
+  <header class="quest-top hm-top">
+    <a class="home-link hm-back" href="../index.html">← Arcade</a>
+    <p class="game-name hm-title"><span aria-hidden="true">🎈</span> <span class="hm-title-text">Hangman</span></p>
+    <p class="starbar" id="starbar" data-needs="stars">★</p>
+    <span></span>
+  </header>
+
+  <main id="app" class="hm-app" aria-label="Rainbow Balloon Cat Hangman">
+    <section class="hm-toolbar" aria-label="Round stats and settings">
+      <div class="hm-stats">
+        <span class="hm-chip hm-chip-solved" title="Words solved">🏆 <strong id="stat-solved">0</strong> <span class="hm-chip-label">solved</span></span>
+        <span class="hm-chip hm-chip-streak" title="Win streak">🔥 <strong id="stat-streak">0</strong> <span class="hm-chip-label">streak</span></span>
+        <span class="hm-chip hm-chip-best" title="Best streak">⭐ <strong id="stat-best">0</strong> <span class="hm-chip-label">best</span></span>
+      </div>
+      <div class="hm-actions">
+        <button type="button" id="btn-sound" class="hm-icon-btn" aria-label="Turn sound off" aria-pressed="false" title="Sound">🔊</button>
+      </div>
+    </section>
+
+    <section class="hm-pickers" aria-label="Pick topic and difficulty">
+      <div id="category-row" class="hm-chip-row hm-category-row" role="radiogroup" aria-label="Word category"></div>
+      <div id="difficulty-row" class="hm-chip-row hm-difficulty-row" role="radiogroup" aria-label="Word difficulty"></div>
+    </section>
+
+    <section class="hm-stage">
+      <div class="hm-card hm-mascot-card">
+        <div class="hm-card-top">
+          <span id="category-badge" class="hm-cat-badge">🌈 All Mix</span>
+          <div id="balloon-dots" class="hm-balloon-dots" role="img" aria-label="6 of 6 balloons left"></div>
+        </div>
+        <div id="balloon-scene" class="hm-scene" aria-hidden="true"></div>
+        <p id="status-msg" class="hm-status" role="status" aria-live="polite">Tap a letter to guess the word!</p>
+      </div>
+
+      <div class="hm-card hm-play-card">
+        <div class="hm-hint-bar">
+          <button type="button" id="btn-hint" class="hm-hint-btn">💡 Hint</button>
+          <div id="hint-box" class="hm-hint-box" hidden>
+            <span id="hint-emoji" class="hm-hint-emoji" aria-hidden="true"></span>
+            <span id="hint-text" class="hm-hint-text"></span>
+          </div>
+        </div>
+
+        <div id="word-slots" class="hm-word" role="group" aria-label="Mystery word letters"></div>
+
+        <div id="result-banner" class="hm-result" role="region" aria-live="polite" hidden>
+          <div class="hm-result-head">
+            <span id="result-emoji" class="hm-result-emoji" aria-hidden="true">🎉</span>
+            <div>
+              <h2 id="result-title" class="hm-result-title">Yay!</h2>
+              <p id="result-sub" class="hm-result-sub"></p>
+            </div>
+          </div>
+          <button type="button" id="btn-next" class="hm-next-btn">Brain Break &amp; Next Word →</button>
+        </div>
+
+        <div id="keyboard" class="hm-keyboard" role="group" aria-label="Letter buttons A to Z"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="confetti-layer" class="hm-confetti" aria-hidden="true"></div>
+
+  <script src="../settings.js"></script>
+  <script src="../brain-break/brain-break.js"></script>
+  <script src="../stars/stars.js"></script>
+  <script src="words.js"></script>
+  <script src="sound.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

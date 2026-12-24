@@ -56,10 +56,17 @@ const MIRIAM_GAMES = [
     color: "indigo"
   },
   {
+    title: "Hangman",
+    emoji: "🎈",
+    about: "Guess the mystery word before the kitty's rainbow balloons pop!",
+    href: "hangman/index.html",
+    color: "blue"
+  },
+  {
     title: "Super Cat Bros",
     emoji: "🐱",
     about: "All 32 classic platformer levels! Grab fish treats and rescue cat friends.",
     href: "cat-bros/index.html",
-    color: "blue"
+    color: "red"
   }
 ];
