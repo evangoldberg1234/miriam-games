@@ -42,21 +42,9 @@
     </div>
   </header>
 
+  <div class="cb-playfield">
   <main class="cb-stage-wrap">
     <canvas id="game-canvas" class="cb-canvas" aria-label="Super Cat Bros game canvas"></canvas>
-
-    <!-- Multi-touch on-screen controls -->
-    <div id="touch-controls" class="cb-controls" hidden>
-      <div id="dpad-zone" class="cb-zone" role="group" aria-label="Movement controls">
-        <button type="button" class="cb-btn" data-act="left" aria-label="Move Left">◀</button>
-        <button type="button" class="cb-btn cb-btn-down" data-act="down" aria-label="Enter bonus pipe">▼</button>
-        <button type="button" class="cb-btn" data-act="right" aria-label="Move Right">▶</button>
-      </div>
-      <div id="action-zone" class="cb-zone" role="group" aria-label="Jump and yarn controls">
-        <button type="button" id="btn-yarn" class="cb-btn cb-btn-yarn" data-act="yarn" aria-label="Run or throw yarn">🧶</button>
-        <button type="button" class="cb-btn cb-btn-jump" data-act="jump" aria-label="Jump">JUMP</button>
-      </div>
-    </div>
 
     <!-- End-of-level celebration / gentle retry banner -->
     <div id="end-banner" class="cb-end-banner" role="status" aria-live="polite" hidden>
@@ -84,7 +72,7 @@
           <button type="button" id="toggle-kid-mode" class="cb-chip-btn" aria-pressed="false">💖 Kid Mode: OFF</button>
           <button type="button" id="toggle-unlock-all" class="cb-chip-btn" aria-pressed="false">🔒 Story Order</button>
         </div>
-        <p class="cb-hint-line">Keyboard: Arrows/WASD move • Down on glowing pipes for secret treats • Space jump • X/Shift run &amp; throw yarn</p>
+        <p class="cb-hint-line">Keyboard: Arrows/WASD move • Down on glowing pipes for secret treats • Space jump • Shift/X sprint • X/J throw yarn</p>
       </div>
     </section>
 
@@ -100,6 +88,25 @@
       </div>
     </section>
   </main>
+
+    <!-- Multi-touch controls: portrait deck below the canvas, overlay pads on landscape/iPad -->
+    <div id="touch-controls" class="cb-controls cb-deck" hidden>
+      <button type="button" id="btn-pipe" class="cb-pipe-btn" data-act="down" hidden aria-label="Enter bonus pipe">▼ PIPE</button>
+      <div class="cb-controls-row">
+        <div id="dpad-zone" class="cb-zone cb-move-pad" role="group" aria-label="Move left or right. Slide down to enter a pipe.">
+          <span class="cb-move-half" aria-hidden="true">◀</span>
+          <span class="cb-move-split" aria-hidden="true"></span>
+          <span class="cb-move-half" aria-hidden="true">▶</span>
+        </div>
+        <div id="action-zone" class="cb-zone cb-action-cluster" role="group" aria-label="Jump and yarn controls">
+          <button type="button" id="btn-yarn" class="cb-btn cb-btn-yarn" data-act="yarn" aria-label="Throw yarn">🧶</button>
+          <div id="jump-hit" class="cb-jump-hit">
+            <button type="button" id="btn-jump" class="cb-btn cb-btn-jump" data-act="jump" aria-label="Jump">JUMP</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="../settings.js"></script>
   <script src="../brain-break/brain-break.js"></script>
