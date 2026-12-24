@@ -54,5 +54,12 @@ const MIRIAM_GAMES = [
     about: "Create 3D people, houses, and planets, then explore and play 3D mini-games.",
     href: "mirlils-world/index.html",
     color: "indigo"
+  },
+  {
+    title: "Super Cat Bros",
+    emoji: "🐱",
+    about: "All 32 classic platformer levels! Grab fish treats and rescue cat friends.",
+    href: "cat-bros/index.html",
+    color: "blue"
   }
 ];
