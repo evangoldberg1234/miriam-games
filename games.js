@@ -54,5 +54,12 @@ const MIRIAM_GAMES = [
     about: "Create 3D people, houses, and planets, then explore and play 3D mini-games.",
     href: "mirlils-world/index.html",
     color: "indigo"
+  },
+  {
+    title: "Hangman",
+    emoji: "🎈",
+    about: "Guess the mystery word before the kitty's rainbow balloons pop!",
+    href: "hangman/index.html",
+    color: "blue"
   }
 ];
