@@ -177,12 +177,34 @@
     };
   }
 
+  function startingLives(kidMode) {
+    return kidMode ? 5 : 3;
+  }
+
+  function startingPower(kidMode) {
+    return kidMode ? "big" : "small";
+  }
+
+  function captureRun(state) {
+    return {
+      lives: state && state.lives != null ? state.lives : startingLives(state && state.kidMode),
+      score: state && state.score ? state.score : 0,
+      power: state && state.player && state.player.power ? state.player.power : startingPower(state && state.kidMode)
+    };
+  }
+
+  function resetRunSave(save) {
+    if (!save) return save;
+    save.lastLevel = 0;
+    return save;
+  }
+
   function createGameState(levelIndex, opts) {
     opts = opts || {};
     var level = Levels.getLevel(levelIndex);
     var kidMode = !!opts.kidMode;
-    var startLives = opts.lives != null ? opts.lives : (kidMode ? 5 : 3);
-    var startPower = opts.power || (kidMode ? "big" : "small");
+    var startLives = opts.lives != null ? opts.lives : startingLives(kidMode);
+    var startPower = opts.power || startingPower(kidMode);
     var ents = cloneEntities(level);
     var ph = startPower === "small" ? P.smallH : P.bigH;
     var pw = startPower === "small" ? P.smallW : P.bigW;
@@ -1400,6 +1422,10 @@
     recordLevelClear: recordLevelClear,
     countRescued: countRescued,
     createGameState: createGameState,
+    startingLives: startingLives,
+    startingPower: startingPower,
+    captureRun: captureRun,
+    resetRunSave: resetRunSave,
     step: step,
     hitBlock: hitBlock,
     hurtPlayer: hurtPlayer,

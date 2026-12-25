@@ -325,7 +325,7 @@
     if (bannerEl) bannerEl.hidden = true;
   }
 
-  function startLevel(levelIndex) {
+  function startLevel(levelIndex, run) {
     clearInputs();
     hideEndBanner();
     if (mapOverlay) mapOverlay.hidden = true;
@@ -333,12 +333,13 @@
     save.lastLevel = levelIndex;
     Engine.writeSave(save);
 
-    state = Engine.createGameState(levelIndex, {
+    var opts = {
       kidMode: save.kidMode,
       onSound: handleSound,
       onWin: function (result) {
         mode = "ending";
         clearInputs();
+        var carried = Engine.captureRun(state);
         Engine.recordLevelClear(save, result);
         var isFinal = result.index === Levels.LEVEL_COUNT - 1;
         showEndBanner(
@@ -352,7 +353,7 @@
             if (isFinal) {
               openMap(true);
             } else {
-              startLevel(result.index + 1);
+              startLevel(result.index + 1, carried);
             }
           });
         }, 1200);
@@ -360,19 +361,28 @@
       onLose: function (result) {
         mode = "ending";
         clearInputs();
+        updateHud();
         showEndBanner(
-          "Oh no, try again!",
-          result.code + " • " + result.treats + " treats collected",
+          "GAME OVER",
+          "Finish your Brain Break to start fresh at 1-1!",
           "😿"
         );
         window.setTimeout(function () {
           hideEndBanner();
           triggerBrainBreak(false, result.index + 1).then(function () {
-            startLevel(result.index);
+            Engine.resetRunSave(save);
+            Engine.writeSave(save);
+            startLevel(0);
           });
         }, 1050);
       }
-    });
+    };
+    if (run) {
+      if (run.lives != null) opts.lives = run.lives;
+      if (run.score != null) opts.score = run.score;
+      if (run.power) opts.power = run.power;
+    }
+    state = Engine.createGameState(levelIndex, opts);
 
     mode = "playing";
     if (touchControls) touchControls.hidden = false;
@@ -571,7 +581,7 @@
     if (restartBtn) restartBtn.addEventListener("click", function () {
       if (pauseOverlay) pauseOverlay.hidden = true;
       triggerBrainBreak(false, state.levelIndex + 1).then(function () {
-        startLevel(state.levelIndex);
+        startLevel(state.levelIndex, Engine.captureRun(state));
       });
     });
 
