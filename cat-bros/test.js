@@ -227,6 +227,84 @@ for (var lf = 0; lf < 120 && !lostPayload; lf++) {
 }
 assert.ok(lostPayload && lostPayload.code === "1-1", "loss callback fires");
 
+/* ---------- 4b. Classic lives, carry-over, and Game Over reset ---------- */
+assert.strictEqual(typeof Engine.startingLives, "function", "engine exports startingLives");
+assert.strictEqual(typeof Engine.captureRun, "function", "engine exports captureRun");
+assert.strictEqual(typeof Engine.resetRunSave, "function", "engine exports resetRunSave");
+assert.strictEqual(Engine.startingLives(false), 3, "normal run starts with 3 lives");
+assert.strictEqual(Engine.startingLives(true), 5, "Kid Mode starts with 5 lives");
+assert.strictEqual(Engine.createGameState(0).lives, 3, "fresh 1-1 initializes 3 lives");
+assert.strictEqual(Engine.createGameState(0, { kidMode: true }).lives, 5, "Kid Mode 1-1 initializes 5 lives");
+assert.strictEqual(Engine.createGameState(4).lives, 3, "starting a later level without carry still uses starting lives");
+
+var carryState = Engine.createGameState(0);
+assert.strictEqual(carryState.lives, 3, "run begins at full lives");
+carryState.lives += 1; /* 1-Up Golden Fish */
+carryState.score = 1800;
+carryState.player.power = "yarn";
+var carried = Engine.captureRun(carryState);
+assert.strictEqual(carried.lives, 4, "1-Up lives are captured for the next level");
+assert.strictEqual(carried.score, 1800, "score is captured for the next level");
+assert.strictEqual(carried.power, "yarn", "power-up state is captured for the next level");
+var nextLevel = Engine.createGameState(1, {
+  lives: carried.lives,
+  score: carried.score,
+  power: carried.power
+});
+assert.strictEqual(nextLevel.code, "1-2", "win advances to the next stage");
+assert.strictEqual(nextLevel.lives, 4, "remaining lives including 1-Ups carry into the next level");
+assert.strictEqual(nextLevel.score, 1800, "score carries into the next level");
+assert.strictEqual(nextLevel.player.power, "yarn", "power-up carries into the next level");
+
+var midLosePayload = null;
+var midLife = Engine.createGameState(0, {
+  lives: 3,
+  onLose: function (res) { midLosePayload = res; }
+});
+Engine.loseLife(midLife);
+assert.strictEqual(midLife.lives, 2, "losing a life while lives remain decrements lives");
+assert.strictEqual(midLife.phase, "playing", "losing a spare life respawns instead of ending the run");
+assert.strictEqual(midLosePayload, null, "losing a spare life does not trigger Game Over");
+for (var ml = 0; ml < 30; ml++) Engine.step(midLife, {}, 1 / 60);
+assert.strictEqual(midLosePayload, null, "spare-life respawn still does not fire onLose");
+assert.strictEqual(midLife.lives, 2, "HUD lives stay decremented after respawn");
+
+var gameOverPayload = null;
+var gameOverState = Engine.createGameState(1, {
+  lives: 1,
+  score: 2400,
+  onLose: function (res) { gameOverPayload = res; }
+});
+gameOverState.treats = 7;
+Engine.loseLife(gameOverState);
+assert.strictEqual(gameOverState.lives, 0, "last life drops HUD lives to 0");
+for (var gof = 0; gof < 120 && !gameOverPayload; gof++) {
+  Engine.step(gameOverState, {}, 1 / 60);
+}
+assert.ok(gameOverPayload && gameOverPayload.code === "1-2", "losing the last life triggers onLose Game Over");
+assert.strictEqual(gameOverState.lives, 0, "Game Over keeps lives at 0 until the Brain Break reset");
+
+var runSave = Engine.defaultSave();
+runSave.lastLevel = 5;
+runSave.unlocked = 5;
+runSave.totalTreats = 40;
+runSave.completed["1-1"] = { bestScore: 2500, treats: 18, kittens: 3, rescued: true, clears: 1 };
+Engine.resetRunSave(runSave);
+assert.strictEqual(runSave.lastLevel, 0, "Game Over resets continue point to World 1-1");
+assert.strictEqual(runSave.unlocked, 5, "Game Over keeps unlocked map progress");
+assert.strictEqual(runSave.totalTreats, 40, "Game Over keeps lifetime treat stats");
+assert.strictEqual(runSave.completed["1-1"].bestScore, 2500, "Game Over keeps bestScore");
+var freshRun = Engine.createGameState(runSave.lastLevel);
+assert.strictEqual(freshRun.levelIndex, 0, "after Game Over the run restarts at 1-1");
+assert.strictEqual(freshRun.code, "1-1", "reset run HUD level is 1-1");
+assert.strictEqual(freshRun.lives, 3, "after Game Over lives re-initialize to 3");
+assert.strictEqual(freshRun.score, 0, "after Game Over score resets to 0");
+assert.strictEqual(freshRun.treats, 0, "after Game Over treats reset to 0");
+assert.strictEqual(freshRun.player.power, "small", "after Game Over power resets to small");
+var kidFresh = Engine.createGameState(0, { kidMode: true });
+assert.strictEqual(kidFresh.lives, 5, "Kid Mode Game Over reset restores 5 lives");
+assert.strictEqual(kidFresh.player.power, "big", "Kid Mode Game Over reset restores big power");
+
 /* ---------- 5. Save Store Persistence ---------- */
 var mem = {};
 var mockStorage = {
@@ -259,6 +337,13 @@ assert.ok(html.indexOf("http://") === -1 && html.indexOf("https://") === -1, "no
 assert.ok(gameJs.indexOf("triggerBrainBreak(true,") !== -1, "Brain Break on win");
 assert.ok(gameJs.indexOf("triggerBrainBreak(false,") !== -1, "Brain Break on loss");
 assert.ok(gameJs.indexOf("JoyceBrainBreaks") !== -1, "calls JoyceBrainBreaks");
+assert.ok(gameJs.indexOf("GAME OVER") !== -1, "Game Over banner title is shown");
+assert.ok(gameJs.indexOf("Finish your Brain Break to start fresh at 1-1!") !== -1, "Game Over banner tells the player to finish the Brain Break");
+assert.ok(/startLevel\(\s*result\.index \+ 1,\s*Engine\.captureRun\(/.test(gameJs) || /startLevel\(\s*result\.index \+ 1,\s*carried/.test(gameJs), "cleared levels carry lives, score, and power into the next stage");
+assert.ok(gameJs.indexOf("Engine.resetRunSave") !== -1, "Game Over resets the saved run");
+assert.ok(/startLevel\(\s*0\s*\)/.test(gameJs), "after the Game Over Brain Break the run starts at 1-1");
+assert.ok(html.indexOf('id="hud-lives"') !== -1, "lives HUD is present at the top");
+assert.ok(html.indexOf("♥♥♥") !== -1, "lives HUD initializes with hearts");
 
 /* ---------- 7. Touch controls, auto-sprint, and platformer feel ---------- */
 var css = fs.readFileSync(path.join(__dirname, "game.css"), "utf8");
@@ -364,4 +449,4 @@ for (var ff = 0; ff < 28; ff++) {
 assert.ok(hopGround - hopMin > 28, "short hop still leaves the ground");
 assert.ok(fullGround - fullMin > hopGround - hopMin + 24, "holding jump goes higher than a tap");
 
-console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/save/arcade wiring/touch controls OK)");
+console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/lives/game-over/save/arcade wiring/touch controls OK)");
