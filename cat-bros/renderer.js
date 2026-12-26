@@ -492,9 +492,10 @@
       ctx.fill();
     }
 
+    var p2Hero = state.heroId === 1;
     var bodyColor = rainbow
       ? "hsl(" + ((state.time * 420) % 360) + ", 90%, 66%)"
-      : yarn ? "#fff3f8" : "#ff9f43";
+      : yarn ? "#fff3f8" : (p2Hero ? "#8ec8ff" : "#ff9f43");
 
     /* Fluffy tail */
     var tailWag = Math.sin(state.time * 9 + p.anim) * 0.35;
@@ -565,7 +566,7 @@
     ctx.moveTo(6, -31); ctx.lineTo(9, -36); ctx.lineTo(9, -29); ctx.closePath(); ctx.fill();
 
     /* Yarn Bow/Hat or Red Adventure Cap! */
-    ctx.fillStyle = yarn ? "#ff4d94" : "#ff4d4d";
+    ctx.fillStyle = yarn ? "#ff4d94" : (p2Hero ? "#6d5cff" : "#ff4d4d");
     ctx.beginPath();
     ctx.ellipse(1, -30, 9.5, 4.5, -0.1, Math.PI, Math.PI * 2);
     ctx.fill();

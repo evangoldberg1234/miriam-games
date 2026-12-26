@@ -199,6 +199,161 @@
     return save;
   }
 
+  function heartsLabel(lives) {
+    var shown = Math.min(5, Math.max(0, lives || 0));
+    var hearts = "";
+    for (var i = 0; i < shown; i++) hearts += "♥";
+    if (lives > 5) hearts += "+" + (lives - 5);
+    return hearts || "0";
+  }
+
+  function createPlayerRun(kidMode) {
+    var power = startingPower(kidMode);
+    return {
+      lives: startingLives(kidMode),
+      score: 0,
+      treats: 0,
+      power: power,
+      powerUp: power,
+      levelIndex: 0,
+      checkpoint: null,
+      checkpointX: null,
+      checkpointY: null,
+      gameOver: false,
+      finished: false
+    };
+  }
+
+  function createMatch(opts) {
+    opts = opts || {};
+    var kidMode = !!opts.kidMode;
+    var playerCount = opts.playerCount === 2 ? 2 : 1;
+    return {
+      playerCount: playerCount,
+      activeIndex: 0,
+      kidMode: kidMode,
+      players: [createPlayerRun(kidMode), createPlayerRun(kidMode)]
+    };
+  }
+
+  function resetMatch(match) {
+    if (!match) return createMatch();
+    match.activeIndex = 0;
+    match.players = [createPlayerRun(match.kidMode), createPlayerRun(match.kidMode)];
+    return match;
+  }
+
+  function otherPlayerIndex(match) {
+    return match && match.activeIndex === 0 ? 1 : 0;
+  }
+
+  function snapshotPlayerFromState(player, state) {
+    if (!player || !state) return player;
+    player.lives = state.lives;
+    player.score = state.score;
+    player.treats = state.treats;
+    player.power = state.player && state.player.power ? state.player.power : player.power;
+    player.powerUp = player.power;
+    player.levelIndex = state.levelIndex;
+    player.checkpointX = state.checkpointX;
+    player.checkpointY = state.checkpointY;
+    player.checkpoint = { x: state.checkpointX, y: state.checkpointY };
+    return player;
+  }
+
+  function runOptsFromPlayer(player, extra) {
+    extra = extra || {};
+    var opts = {
+      lives: player && player.lives != null ? player.lives : startingLives(extra.kidMode),
+      score: player && player.score ? player.score : 0,
+      treats: player && player.treats ? player.treats : 0,
+      power: player && player.power ? player.power : startingPower(extra.kidMode)
+    };
+    if (player && player.checkpointX != null && player.checkpointY != null) {
+      opts.checkpointX = player.checkpointX;
+      opts.checkpointY = player.checkpointY;
+    }
+    if (extra.kidMode != null) opts.kidMode = extra.kidMode;
+    if (extra.heroId != null) opts.heroId = extra.heroId;
+    if (extra.onSound) opts.onSound = extra.onSound;
+    if (extra.onWin) opts.onWin = extra.onWin;
+    if (extra.onLose) opts.onLose = extra.onLose;
+    if (extra.onLifeLost) opts.onLifeLost = extra.onLifeLost;
+    return opts;
+  }
+
+  function handleMatchDeath(match, state) {
+    if (!match || !state) return { type: "respawn", playerIndex: 0 };
+    var me = match.players[match.activeIndex];
+    snapshotPlayerFromState(me, state);
+    if (me.lives <= 0) {
+      me.lives = 0;
+      me.gameOver = true;
+      me.power = startingPower(match.kidMode);
+      me.powerUp = me.power;
+      return { type: "gameOver", playerIndex: match.activeIndex, player: me };
+    }
+    me.power = startingPower(match.kidMode);
+    me.powerUp = me.power;
+    if (match.playerCount === 2) {
+      var otherIdx = otherPlayerIndex(match);
+      var other = match.players[otherIdx];
+      if (other && !other.gameOver && !other.finished) {
+        match.activeIndex = otherIdx;
+        return { type: "handoff", playerIndex: otherIdx, player: other };
+      }
+    }
+    return { type: "respawn", playerIndex: match.activeIndex, player: me };
+  }
+
+  function handleMatchWin(match, state) {
+    if (!match || !state) return { type: "continue", playerIndex: 0, levelIndex: 0 };
+    var me = match.players[match.activeIndex];
+    snapshotPlayerFromState(me, state);
+    var clearedIndex = state.levelIndex;
+    var campaignDone = clearedIndex >= Levels.LEVEL_COUNT - 1;
+    if (campaignDone) {
+      me.finished = true;
+    } else {
+      me.levelIndex = clearedIndex + 1;
+      me.treats = 0;
+      me.checkpoint = null;
+      me.checkpointX = null;
+      me.checkpointY = null;
+    }
+    return {
+      type: campaignDone ? "campaignComplete" : "continue",
+      playerIndex: match.activeIndex,
+      player: me,
+      levelIndex: me.levelIndex,
+      clearedIndex: clearedIndex
+    };
+  }
+
+  function handleMatchAfterGameOver(match) {
+    if (!match || match.playerCount !== 2) {
+      return { type: "reset1p" };
+    }
+    var otherIdx = otherPlayerIndex(match);
+    var other = match.players[otherIdx];
+    if (other && !other.gameOver && !other.finished) {
+      match.activeIndex = otherIdx;
+      return { type: "handoff", playerIndex: otherIdx, player: other };
+    }
+    var p1 = match.players[0];
+    var p2 = match.players[1];
+    var winner = p1.score === p2.score ? -1 : (p1.score > p2.score ? 0 : 1);
+    return { type: "matchOver", winner: winner, players: match.players };
+  }
+
+  function handleMatchAfterCampaign(match) {
+    if (!match || match.playerCount !== 2) {
+      return { type: "map" };
+    }
+    match.players[match.activeIndex].finished = true;
+    return handleMatchAfterGameOver(match);
+  }
+
   function createGameState(levelIndex, opts) {
     opts = opts || {};
     var level = Levels.getLevel(levelIndex);
@@ -208,6 +363,15 @@
     var ents = cloneEntities(level);
     var ph = startPower === "small" ? P.smallH : P.bigH;
     var pw = startPower === "small" ? P.smallW : P.bigW;
+    var spawnX = level.spawnX;
+    var spawnY = level.spawnY;
+    if (opts.checkpointX != null && opts.checkpointY != null) {
+      spawnX = opts.checkpointX;
+      spawnY = opts.checkpointY;
+      for (var cpi = 0; cpi < ents.checkpoints.length; cpi++) {
+        if (ents.checkpoints[cpi].x - 12 <= spawnX + 1) ents.checkpoints[cpi].active = true;
+      }
+    }
 
     var bonusState = null;
     if (level.bonusRoom) {
@@ -250,15 +414,16 @@
       phaseTimer: 0,
       kidMode: kidMode,
       score: opts.score || 0,
-      treats: 0,
+      treats: opts.treats != null ? Math.max(0, Math.round(opts.treats)) : 0,
       kittensFound: 0,
       lives: startLives,
       maxLives: startLives,
-      checkpointX: level.spawnX,
-      checkpointY: level.spawnY,
+      heroId: opts.heroId === 1 ? 1 : 0,
+      checkpointX: spawnX,
+      checkpointY: spawnY,
       player: {
-        x: level.spawnX,
-        y: level.spawnY - ph,
+        x: spawnX,
+        y: spawnY - ph,
         vx: 0,
         vy: 0,
         w: pw,
@@ -303,7 +468,8 @@
       callbacks: {
         onSound: opts.onSound || function () {},
         onWin: opts.onWin || function () {},
-        onLose: opts.onLose || function () {}
+        onLose: opts.onLose || function () {},
+        onLifeLost: opts.onLifeLost || null
       },
       endNotified: false
     };
@@ -520,19 +686,35 @@
       state.player.vx = 0;
       sound(state, "levelFail");
     } else {
-      /* Respawn softly at checkpoint or level start with brief invincibility! */
+      /* Reset power immediately so the HUD and 2P handoff match 1P shrink rules. */
       var p = state.player;
       state.inBonus = false;
-      p.x = state.checkpointX;
-      p.y = state.checkpointY - P.smallH;
-      p.vx = 0;
-      p.vy = 0;
       p.power = state.kidMode ? "big" : "small";
       p.w = p.power === "small" ? P.smallW : P.bigW;
       p.h = p.power === "small" ? P.smallH : P.bigH;
-      p.invuln = 2.4;
+      p.vx = 0;
+      p.vy = 0;
       p.stompCombo = 0;
       sound(state, "hurt");
+      if (state.callbacks && typeof state.callbacks.onLifeLost === "function") {
+        var switched = state.callbacks.onLifeLost({
+          lives: state.lives,
+          score: state.score,
+          treats: state.treats,
+          levelIndex: state.levelIndex,
+          code: state.code,
+          checkpointX: state.checkpointX,
+          checkpointY: state.checkpointY
+        });
+        if (switched) {
+          state.phase = "handoff";
+          return;
+        }
+      }
+      /* Respawn softly at checkpoint or level start with brief invincibility! */
+      p.x = state.checkpointX;
+      p.y = state.checkpointY - p.h;
+      p.invuln = 2.4;
       addPopup(state, p.x + p.w / 2, p.y - 12, state.lives + " ♥ left!", "#ff8fab");
     }
   }
@@ -1209,7 +1391,7 @@
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
     updateParticlesAndPopups(state, dt);
 
-    if (state.phase === "won" || state.phase === "lost") {
+    if (state.phase === "won" || state.phase === "lost" || state.phase === "handoff") {
       return state;
     }
 
@@ -1426,6 +1608,16 @@
     startingPower: startingPower,
     captureRun: captureRun,
     resetRunSave: resetRunSave,
+    heartsLabel: heartsLabel,
+    createMatch: createMatch,
+    resetMatch: resetMatch,
+    otherPlayerIndex: otherPlayerIndex,
+    snapshotPlayerFromState: snapshotPlayerFromState,
+    runOptsFromPlayer: runOptsFromPlayer,
+    handleMatchDeath: handleMatchDeath,
+    handleMatchWin: handleMatchWin,
+    handleMatchAfterGameOver: handleMatchAfterGameOver,
+    handleMatchAfterCampaign: handleMatchAfterCampaign,
     step: step,
     hitBlock: hitBlock,
     hurtPlayer: hurtPlayer,

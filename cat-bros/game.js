@@ -13,12 +13,17 @@
   var ctx = canvas ? canvas.getContext("2d") : null;
   var mapOverlay = document.getElementById("map-overlay");
   var pauseOverlay = document.getElementById("pause-overlay");
+  var handoffOverlay = document.getElementById("handoff-overlay");
+  var matchOverOverlay = document.getElementById("match-over-overlay");
   var bannerEl = document.getElementById("end-banner");
   var touchControls = document.getElementById("touch-controls");
 
   var save = Engine.loadSave();
   var selectedWorld = Math.floor((save.lastLevel || 0) / 4);
-  var mode = "map"; // map | playing | paused | ending | break
+  var mode = "map"; // map | playing | paused | ending | break | handoff | matchover
+  var playerCount = 1;
+  var match = Engine.createMatch({ playerCount: 1, kidMode: save.kidMode });
+  var pendingHandoff = null;
   var state = Engine.createGameState(save.lastLevel || 0, { kidMode: save.kidMode });
   var rafId = 0;
   var lastTime = 0;
@@ -35,6 +40,29 @@
     var m = /[?&]level=([1-8]-[1-4])/.exec(window.location.search || "");
     if (!m) return null;
     return Levels.getLevelByCode(m[1]).index;
+  }
+
+  function queryPlayerCount() {
+    var m = /[?&]players=([12])/.exec(window.location.search || "");
+    return m ? Number(m[1]) : 1;
+  }
+
+  function isTwoPlayer() {
+    return playerCount === 2;
+  }
+
+  function playerLabel(index) {
+    return index === 1 ? "P2" : "P1";
+  }
+
+  function activeSlot() {
+    return match.players[match.activeIndex];
+  }
+
+  function hideTurnOverlays() {
+    if (handoffOverlay) handoffOverlay.hidden = true;
+    if (matchOverOverlay) matchOverOverlay.hidden = true;
+    pendingHandoff = null;
   }
 
   /* ---------- Brain Break Contract ---------- */
@@ -278,18 +306,27 @@
     var catsEl = document.getElementById("hud-cats");
     var livesEl = document.getElementById("hud-lives");
     var powerEl = document.getElementById("hud-power");
+    var playerWrap = document.getElementById("hud-player-wrap");
+    var playerEl = document.getElementById("hud-player");
     var yarnBtn = document.getElementById("btn-yarn");
 
-    if (lvlEl) lvlEl.textContent = state.code;
-    if (treatsEl) treatsEl.textContent = String(state.treats);
-    if (scoreEl) scoreEl.textContent = String(state.score);
+    if (playerWrap) {
+      playerWrap.hidden = !isTwoPlayer();
+      playerWrap.classList.toggle("is-p1", match.activeIndex === 0);
+      playerWrap.classList.toggle("is-p2", match.activeIndex === 1);
+    }
+    if (playerEl) playerEl.textContent = playerLabel(match.activeIndex);
+    var hudSlot = (mode === "handoff" || mode === "matchover") ? activeSlot() : null;
+    var hudCode = hudSlot ? Levels.getLevel(hudSlot.levelIndex || 0).code : state.code;
+    var hudTreats = hudSlot ? hudSlot.treats : state.treats;
+    var hudScore = hudSlot ? hudSlot.score : state.score;
+    var hudLives = hudSlot ? hudSlot.lives : state.lives;
+    if (lvlEl) lvlEl.textContent = hudCode;
+    if (treatsEl) treatsEl.textContent = String(hudTreats);
+    if (scoreEl) scoreEl.textContent = String(hudScore);
     if (catsEl) catsEl.textContent = state.kittensFound + "/3";
     if (livesEl) {
-      var hearts = "";
-      var shown = Math.min(5, Math.max(0, state.lives));
-      for (var i = 0; i < shown; i++) hearts += "♥";
-      if (state.lives > 5) hearts += "+" + (state.lives - 5);
-      livesEl.textContent = hearts || "0";
+      livesEl.textContent = Engine.heartsLabel(hudLives);
     }
     if (powerEl) {
       var icon = state.player.starTimer > 0 ? "★"
@@ -325,23 +362,116 @@
     if (bannerEl) bannerEl.hidden = true;
   }
 
+  function showHandoff(playerIndex) {
+    var slot = match.players[playerIndex];
+    var lv = Levels.getLevel(slot.levelIndex || 0);
+    mode = "handoff";
+    pendingHandoff = playerIndex;
+    clearInputs();
+    hideEndBanner();
+    if (touchControls) touchControls.hidden = true;
+    if (pauseOverlay) pauseOverlay.hidden = true;
+    if (mapOverlay) mapOverlay.hidden = true;
+    if (matchOverOverlay) matchOverOverlay.hidden = true;
+    var badge = document.getElementById("handoff-badge");
+    var title = document.getElementById("handoff-title");
+    var levelEl = document.getElementById("handoff-level");
+    var scoreEl = document.getElementById("handoff-score");
+    var livesEl = document.getElementById("handoff-lives");
+    if (badge) {
+      badge.textContent = playerLabel(playerIndex);
+      badge.classList.toggle("is-p1", playerIndex === 0);
+      badge.classList.toggle("is-p2", playerIndex === 1);
+    }
+    if (title) title.textContent = "PLAYER " + (playerIndex + 1) + "'S TURN!";
+    if (levelEl) levelEl.textContent = "World " + lv.code + " · " + lv.name;
+    if (scoreEl) scoreEl.textContent = "★ " + (slot.score || 0);
+    if (livesEl) livesEl.textContent = Engine.heartsLabel(slot.lives);
+    if (handoffOverlay) handoffOverlay.hidden = false;
+    updateHud();
+  }
+
+  function showMatchOver() {
+    var summary = Engine.handleMatchAfterGameOver(match);
+    var p1 = match.players[0];
+    var p2 = match.players[1];
+    mode = "matchover";
+    clearInputs();
+    hideEndBanner();
+    if (touchControls) touchControls.hidden = true;
+    if (handoffOverlay) handoffOverlay.hidden = true;
+    if (pauseOverlay) pauseOverlay.hidden = true;
+    if (mapOverlay) mapOverlay.hidden = true;
+    var winnerEl = document.getElementById("match-winner");
+    if (winnerEl) {
+      if (summary.winner === 0) winnerEl.textContent = "PLAYER 1 WINS!";
+      else if (summary.winner === 1) winnerEl.textContent = "PLAYER 2 WINS!";
+      else winnerEl.textContent = "It's a tie!";
+    }
+    var p1Score = document.getElementById("match-p1-score");
+    var p2Score = document.getElementById("match-p2-score");
+    var p1Level = document.getElementById("match-p1-level");
+    var p2Level = document.getElementById("match-p2-level");
+    if (p1Score) p1Score.textContent = "★ " + (p1.score || 0);
+    if (p2Score) p2Score.textContent = "★ " + (p2.score || 0);
+    if (p1Level) p1Level.textContent = Levels.getLevel(p1.levelIndex || 0).code;
+    if (p2Level) p2Level.textContent = Levels.getLevel(p2.levelIndex || 0).code;
+    if (matchOverOverlay) matchOverOverlay.hidden = false;
+  }
+
+  function beginActiveTurn() {
+    var slot = activeSlot();
+    hideTurnOverlays();
+    startLevel(slot.levelIndex || 0, slot);
+  }
+
+  function startTwoPlayerMatch(levelIndex) {
+    playerCount = 2;
+    match = Engine.createMatch({ playerCount: 2, kidMode: save.kidMode });
+    if (levelIndex) {
+      match.players[0].levelIndex = levelIndex;
+      match.players[1].levelIndex = levelIndex;
+    }
+    hideTurnOverlays();
+    startLevel(match.players[0].levelIndex || 0, match.players[0]);
+  }
+
   function startLevel(levelIndex, run) {
     clearInputs();
     hideEndBanner();
+    hideTurnOverlays();
     if (mapOverlay) mapOverlay.hidden = true;
     if (pauseOverlay) pauseOverlay.hidden = true;
-    save.lastLevel = levelIndex;
-    Engine.writeSave(save);
+    if (!isTwoPlayer()) {
+      save.lastLevel = levelIndex;
+      Engine.writeSave(save);
+    }
 
     var opts = {
       kidMode: save.kidMode,
+      heroId: isTwoPlayer() ? match.activeIndex : 0,
       onSound: handleSound,
+      onLifeLost: function () {
+        if (!isTwoPlayer()) return false;
+        Engine.snapshotPlayerFromState(activeSlot(), state);
+        var death = Engine.handleMatchDeath(match, state);
+        updateHud();
+        if (death.type === "handoff") {
+          mode = "ending";
+          window.setTimeout(function () {
+            showHandoff(death.playerIndex);
+          }, 450);
+          return true;
+        }
+        return false;
+      },
       onWin: function (result) {
         mode = "ending";
         clearInputs();
         var carried = Engine.captureRun(state);
         Engine.recordLevelClear(save, result);
         var isFinal = result.index === Levels.LEVEL_COUNT - 1;
+        if (isTwoPlayer()) Engine.handleMatchWin(match, state);
         showEndBanner(
           isFinal ? "YOU SAVED THE RAINBOW CAT QUEEN!" : result.code + " CLEARED!",
           "Rescued " + result.rescueCat.name + "! • " + result.treats + " treats • " + result.kittens + "/3 kittens",
@@ -351,7 +481,15 @@
           hideEndBanner();
           triggerBrainBreak(true, result.index + 1).then(function () {
             if (isFinal) {
-              openMap(true);
+              if (isTwoPlayer()) {
+                var after = Engine.handleMatchAfterCampaign(match);
+                if (after.type === "handoff") showHandoff(after.playerIndex);
+                else showMatchOver();
+              } else {
+                openMap(true);
+              }
+            } else if (isTwoPlayer()) {
+              beginActiveTurn();
             } else {
               startLevel(result.index + 1, carried);
             }
@@ -362,17 +500,37 @@
         mode = "ending";
         clearInputs();
         updateHud();
-        showEndBanner(
-          "GAME OVER",
-          "Finish your Brain Break to start fresh at 1-1!",
-          "😿"
-        );
+        if (isTwoPlayer()) {
+          Engine.handleMatchDeath(match, state);
+          showEndBanner(
+            "PLAYER " + (match.activeIndex + 1) + " — GAME OVER",
+            "Finish your Brain Break, then pass the iPad!",
+            "😿"
+          );
+        } else {
+          showEndBanner(
+            "GAME OVER",
+            "Finish your Brain Break to start fresh at 1-1!",
+            "😿"
+          );
+        }
         window.setTimeout(function () {
           hideEndBanner();
           triggerBrainBreak(false, result.index + 1).then(function () {
-            Engine.resetRunSave(save);
-            Engine.writeSave(save);
-            startLevel(0);
+            if (isTwoPlayer()) {
+              var after = Engine.handleMatchAfterGameOver(match);
+              if (after.type === "handoff") {
+                showHandoff(after.playerIndex);
+              } else {
+                Engine.resetRunSave(save);
+                Engine.writeSave(save);
+                showMatchOver();
+              }
+            } else {
+              Engine.resetRunSave(save);
+              Engine.writeSave(save);
+              startLevel(0);
+            }
           });
         }, 1050);
       }
@@ -381,6 +539,9 @@
       if (run.lives != null) opts.lives = run.lives;
       if (run.score != null) opts.score = run.score;
       if (run.power) opts.power = run.power;
+      if (run.treats != null) opts.treats = run.treats;
+      if (run.checkpointX != null) opts.checkpointX = run.checkpointX;
+      if (run.checkpointY != null) opts.checkpointY = run.checkpointY;
     }
     state = Engine.createGameState(levelIndex, opts);
 
@@ -426,9 +587,29 @@
       unlockBtn.setAttribute("aria-pressed", save.unlockAll ? "true" : "false");
       unlockBtn.textContent = save.unlockAll ? "🔓 All 32 Open" : "🔒 Story Order";
     }
+    var mode1 = document.getElementById("btn-mode-1p");
+    var mode2 = document.getElementById("btn-mode-2p");
+    var modeHint = document.getElementById("mode-hint");
+    if (mode1) {
+      mode1.classList.toggle("is-active", playerCount === 1);
+      mode1.setAttribute("aria-pressed", playerCount === 1 ? "true" : "false");
+    }
+    if (mode2) {
+      mode2.classList.toggle("is-active", playerCount === 2);
+      mode2.setAttribute("aria-pressed", playerCount === 2 ? "true" : "false");
+    }
+    if (modeHint) {
+      modeHint.textContent = playerCount === 2
+        ? "Take turns! Pass the iPad when someone loses a life."
+        : "Solo adventure — just like always!";
+    }
     if (playBtn) {
-      var contLv = Levels.getLevel(save.lastLevel || 0);
-      playBtn.textContent = "▶ Play " + contLv.code + " · " + contLv.name;
+      if (playerCount === 2) {
+        playBtn.textContent = "▶ Play 2 Players · World 1-1";
+      } else {
+        var contLv = Levels.getLevel(save.lastLevel || 0);
+        playBtn.textContent = "▶ Play " + contLv.code + " · " + contLv.name;
+      }
     }
 
     if (tabsEl) {
@@ -483,7 +664,8 @@
           if (unlocked) {
             card.addEventListener("click", function () {
               Audio.unlock();
-              startLevel(idx);
+              if (playerCount === 2) startTwoPlayerMatch(idx);
+              else startLevel(idx);
             });
           }
           gridEl.appendChild(card);
@@ -496,6 +678,7 @@
     mode = "map";
     clearInputs();
     if (pauseOverlay) pauseOverlay.hidden = true;
+    hideTurnOverlays();
     if (touchControls) touchControls.hidden = true;
     selectedWorld = Math.floor((save.lastLevel || 0) / 4);
     renderMap();
@@ -568,10 +751,40 @@
     var mapBtn = document.getElementById("btn-map");
     if (mapBtn) mapBtn.addEventListener("click", function () { setPaused(true); });
 
+    var mode1Btn = document.getElementById("btn-mode-1p");
+    if (mode1Btn) mode1Btn.addEventListener("click", function () {
+      Audio.unlock();
+      playerCount = 1;
+      match = Engine.createMatch({ playerCount: 1, kidMode: save.kidMode });
+      renderMap();
+    });
+
+    var mode2Btn = document.getElementById("btn-mode-2p");
+    if (mode2Btn) mode2Btn.addEventListener("click", function () {
+      Audio.unlock();
+      playerCount = 2;
+      match = Engine.createMatch({ playerCount: 2, kidMode: save.kidMode });
+      renderMap();
+    });
+
     var contBtn = document.getElementById("btn-continue");
     if (contBtn) contBtn.addEventListener("click", function () {
       Audio.unlock();
-      startLevel(save.lastLevel || 0);
+      if (playerCount === 2) startTwoPlayerMatch(0);
+      else startLevel(save.lastLevel || 0);
+    });
+
+    var readyBtn = document.getElementById("btn-ready");
+    if (readyBtn) readyBtn.addEventListener("click", function () {
+      Audio.unlock();
+      if (mode !== "handoff") return;
+      beginActiveTurn();
+    });
+
+    var playAgainBtn = document.getElementById("btn-play-again");
+    if (playAgainBtn) playAgainBtn.addEventListener("click", function () {
+      Audio.unlock();
+      startTwoPlayerMatch(0);
     });
 
     var resumeBtn = document.getElementById("btn-resume");
@@ -581,7 +794,12 @@
     if (restartBtn) restartBtn.addEventListener("click", function () {
       if (pauseOverlay) pauseOverlay.hidden = true;
       triggerBrainBreak(false, state.levelIndex + 1).then(function () {
-        startLevel(state.levelIndex, Engine.captureRun(state));
+        if (isTwoPlayer()) {
+          Engine.snapshotPlayerFromState(activeSlot(), state);
+          startLevel(state.levelIndex, activeSlot());
+        } else {
+          startLevel(state.levelIndex, Engine.captureRun(state));
+        }
       });
     });
 
@@ -591,6 +809,7 @@
     var kidBtn = document.getElementById("toggle-kid-mode");
     if (kidBtn) kidBtn.addEventListener("click", function () {
       save.kidMode = !save.kidMode;
+      match.kidMode = save.kidMode;
       Engine.writeSave(save);
       renderMap();
     });
@@ -612,8 +831,14 @@
     window.addEventListener("orientationchange", function () { window.setTimeout(resize, 150); });
 
     var direct = queryLevelIndex();
+    var queriedPlayers = queryPlayerCount();
+    if (queriedPlayers === 2) {
+      playerCount = 2;
+      match = Engine.createMatch({ playerCount: 2, kidMode: save.kidMode });
+    }
     if (direct != null) {
-      startLevel(direct);
+      if (playerCount === 2) startTwoPlayerMatch(direct);
+      else startLevel(direct);
     } else {
       openMap(false);
     }
@@ -624,9 +849,13 @@
       getState: function () { return state; },
       getMode: function () { return mode; },
       getSave: function () { return save; },
+      getMatch: function () { return match; },
+      getPlayerCount: function () { return playerCount; },
       getInput: function () { return input; },
       startLevel: startLevel,
+      startTwoPlayerMatch: startTwoPlayerMatch,
       openMap: openMap,
+      showHandoff: showHandoff,
       forceWin: function () {
         if (state.level.flagX != null) {
           state.player.x = state.level.flagX * Engine.TILE;
@@ -637,6 +866,9 @@
       },
       forceLose: function () {
         state.lives = 1;
+        Engine.loseLife(state);
+      },
+      forceDeath: function () {
         Engine.loseLife(state);
       }
     };

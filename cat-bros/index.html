@@ -28,6 +28,7 @@
     </div>
 
     <div class="cb-hud-strip" aria-label="Game stats">
+      <span class="cb-pill cb-player-badge" id="hud-player-wrap" hidden><strong id="hud-player">P1</strong></span>
       <span class="cb-pill"><span id="hud-power" aria-hidden="true">🐾</span> <strong id="hud-level">1-1</strong></span>
       <span class="cb-pill" aria-label="Fish treats">🐟 <strong id="hud-treats">0</strong></span>
       <span class="cb-pill cb-hide-sm" aria-label="Kittens found">🐱 <strong id="hud-cats">0/3</strong></span>
@@ -60,6 +61,11 @@
         <p class="cb-subtitle">8 Worlds • 32 Levels • Collect treats &amp; rescue every cat friend!</p>
         <div id="map-congrats" class="cb-congrats" hidden>🎉 You rescued the Rainbow Cat Queen! All 8 worlds celebrate! 🎉</div>
         <div id="map-stats" class="cb-stats-bar">🐱 0/32 Cats • 🐟 0 Treats</div>
+        <div class="cb-mode-select" role="group" aria-label="Choose 1 Player or 2 Players">
+          <button type="button" id="btn-mode-1p" class="cb-mode-btn is-active" aria-pressed="true">1 Player</button>
+          <button type="button" id="btn-mode-2p" class="cb-mode-btn" aria-pressed="false">2 Players</button>
+        </div>
+        <p id="mode-hint" class="cb-mode-hint">Solo adventure — just like always!</p>
         <div>
           <button type="button" id="btn-continue" class="cb-primary-btn">▶ Play 1-1 · Meadow Walk</button>
         </div>
@@ -73,6 +79,38 @@
           <button type="button" id="toggle-unlock-all" class="cb-chip-btn" aria-pressed="false">🔒 Story Order</button>
         </div>
         <p class="cb-hint-line">Keyboard: Arrows/WASD move • Down on glowing pipes for secret treats • Space jump • Shift/X sprint • X/J throw yarn</p>
+      </div>
+    </section>
+
+    <!-- 2P iPad handoff / Game Over summary -->
+    <section id="handoff-overlay" class="cb-overlay" role="dialog" aria-modal="true" aria-label="Player turn" hidden>
+      <div class="cb-card cb-handoff-card">
+        <div id="handoff-badge" class="cb-handoff-badge is-p1">P1</div>
+        <h2 id="handoff-title" class="cb-title">PLAYER 1'S TURN!</h2>
+        <p id="handoff-level" class="cb-handoff-line">World 1-1</p>
+        <p id="handoff-score" class="cb-handoff-line">★ 0</p>
+        <p id="handoff-lives" class="cb-handoff-hearts">♥♥♥</p>
+        <button type="button" id="btn-ready" class="cb-primary-btn cb-ready-btn">READY!</button>
+      </div>
+    </section>
+
+    <section id="match-over-overlay" class="cb-overlay" role="dialog" aria-modal="true" aria-label="2 Player results" hidden>
+      <div class="cb-card cb-handoff-card">
+        <h2 class="cb-title">2 PLAYER RESULTS</h2>
+        <p id="match-winner" class="cb-handoff-line cb-match-winner">It's a tie!</p>
+        <div class="cb-match-scores">
+          <div class="cb-match-col is-p1">
+            <strong>P1</strong>
+            <span id="match-p1-score">★ 0</span>
+            <span id="match-p1-level">1-1</span>
+          </div>
+          <div class="cb-match-col is-p2">
+            <strong>P2</strong>
+            <span id="match-p2-score">★ 0</span>
+            <span id="match-p2-level">1-1</span>
+          </div>
+        </div>
+        <button type="button" id="btn-play-again" class="cb-primary-btn cb-ready-btn">PLAY AGAIN</button>
       </div>
     </section>
 

@@ -344,6 +344,14 @@ assert.ok(gameJs.indexOf("Engine.resetRunSave") !== -1, "Game Over resets the sa
 assert.ok(/startLevel\(\s*0\s*\)/.test(gameJs), "after the Game Over Brain Break the run starts at 1-1");
 assert.ok(html.indexOf('id="hud-lives"') !== -1, "lives HUD is present at the top");
 assert.ok(html.indexOf("♥♥♥") !== -1, "lives HUD initializes with hearts");
+assert.ok(html.indexOf('id="btn-mode-1p"') !== -1 && html.indexOf("1 Player") !== -1, "1 Player title button exists");
+assert.ok(html.indexOf('id="btn-mode-2p"') !== -1 && html.indexOf("2 Players") !== -1, "2 Players title button exists");
+assert.ok(html.indexOf('id="hud-player"') !== -1, "active player HUD badge exists");
+assert.ok(html.indexOf('id="btn-ready"') !== -1 && html.indexOf("READY!") !== -1, "2P READY handoff button exists");
+assert.ok(html.indexOf("PLAY AGAIN") !== -1, "2P Play Again button exists");
+assert.ok(gameJs.indexOf("PLAYER ") !== -1 && gameJs.indexOf("'S TURN!") !== -1, "turn handoff title is shown");
+assert.ok(gameJs.indexOf("GAME OVER") !== -1, "Game Over banner title is shown");
+assert.ok(gameJs.indexOf("startTwoPlayerMatch") !== -1, "2P matches can be started from the title screen");
 
 /* ---------- 7. Touch controls, auto-sprint, and platformer feel ---------- */
 var css = fs.readFileSync(path.join(__dirname, "game.css"), "utf8");
@@ -449,4 +457,140 @@ for (var ff = 0; ff < 28; ff++) {
 assert.ok(hopGround - hopMin > 28, "short hop still leaves the ground");
 assert.ok(fullGround - fullMin > hopGround - hopMin + 24, "holding jump goes higher than a tap");
 
-console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/lives/game-over/save/arcade wiring/touch controls OK)");
+/* ---------- 8. Classic SNES-style 2-Player alternating turns ---------- */
+assert.strictEqual(typeof Engine.createMatch, "function", "engine exports createMatch");
+assert.strictEqual(typeof Engine.handleMatchDeath, "function", "engine exports handleMatchDeath");
+assert.strictEqual(typeof Engine.handleMatchWin, "function", "engine exports handleMatchWin");
+assert.strictEqual(typeof Engine.handleMatchAfterGameOver, "function", "engine exports handleMatchAfterGameOver");
+assert.strictEqual(typeof Engine.resetMatch, "function", "engine exports resetMatch");
+
+var soloMatch = Engine.createMatch({ playerCount: 1 });
+assert.strictEqual(soloMatch.playerCount, 1, "default match is 1 Player");
+assert.strictEqual(soloMatch.players[0].lives, 3, "1P slot still starts at 3 lives");
+
+var duo = Engine.createMatch({ playerCount: 2 });
+assert.strictEqual(duo.playerCount, 2, "2P match has two players");
+assert.strictEqual(duo.activeIndex, 0, "2P starts on Player 1");
+assert.strictEqual(duo.players[0].lives, 3, "P1 starts with 3 lives");
+assert.strictEqual(duo.players[1].lives, 3, "P2 starts with 3 lives");
+assert.strictEqual(duo.players[0].score, 0, "P1 score starts at 0");
+assert.strictEqual(duo.players[1].score, 0, "P2 score starts at 0");
+assert.strictEqual(duo.players[0].treats, 0, "P1 treats start at 0");
+assert.strictEqual(duo.players[1].treats, 0, "P2 treats start at 0");
+assert.strictEqual(duo.players[0].levelIndex, 0, "P1 starts at World 1-1");
+assert.strictEqual(duo.players[1].levelIndex, 0, "P2 starts at World 1-1");
+assert.strictEqual(duo.players[0].gameOver, false, "P1 is not Game Over at start");
+assert.strictEqual(duo.players[1].gameOver, false, "P2 is not Game Over at start");
+
+var kidDuo = Engine.createMatch({ playerCount: 2, kidMode: true });
+assert.strictEqual(kidDuo.players[0].lives, 5, "Kid Mode P1 starts with 5 lives");
+assert.strictEqual(kidDuo.players[1].lives, 5, "Kid Mode P2 starts with 5 lives");
+assert.strictEqual(kidDuo.players[0].power, "big", "Kid Mode P1 starts big");
+
+var p1State = Engine.createGameState(0, Engine.runOptsFromPlayer(duo.players[0], { heroId: 0 }));
+p1State.score = 1200;
+p1State.treats = 9;
+p1State.player.power = "yarn";
+p1State.lives = 3;
+Engine.loseLife(p1State);
+assert.strictEqual(p1State.lives, 2, "P1 death decrements only P1 lives");
+var death1 = Engine.handleMatchDeath(duo, p1State);
+assert.strictEqual(death1.type, "handoff", "spare-life death in 2P switches turns");
+assert.strictEqual(duo.activeIndex, 1, "turn swaps to Player 2 after P1 dies");
+assert.strictEqual(duo.players[0].lives, 2, "P1 keeps independent remaining lives");
+assert.strictEqual(duo.players[1].lives, 3, "P2 lives stay untouched when P1 dies");
+assert.strictEqual(duo.players[0].score, 1200, "P1 score stays with Player 1");
+assert.strictEqual(duo.players[1].score, 0, "P2 score stays independent");
+assert.strictEqual(duo.players[0].treats, 9, "P1 treats stay with Player 1");
+assert.strictEqual(duo.players[0].power, "small", "death resets P1 power-up to small");
+assert.strictEqual(duo.players[0].levelIndex, 0, "P1 remains on World 1-1 after dying there");
+
+var p2State = Engine.createGameState(duo.players[1].levelIndex, Engine.runOptsFromPlayer(duo.players[1], { heroId: 1 }));
+assert.strictEqual(p2State.heroId, 1, "P2 gameplay uses the lavender hero");
+assert.strictEqual(p2State.lives, 3, "P2 starts their turn with their own lives");
+p2State.score = 800;
+p2State.treats = 4;
+var win2 = Engine.handleMatchWin(duo, p2State);
+assert.strictEqual(win2.type, "continue", "clearing a stage continues the match");
+assert.strictEqual(duo.activeIndex, 1, "beating a level keeps the same player");
+assert.strictEqual(duo.players[1].levelIndex, 1, "P2 advances to World 1-2");
+assert.strictEqual(duo.players[0].levelIndex, 0, "P1 stays on World 1-1");
+assert.strictEqual(duo.players[1].score, 800, "P2 score is independent after a clear");
+assert.strictEqual(duo.players[1].lives, 3, "P2 lives carry after a clear");
+assert.strictEqual(duo.players[1].treats, 0, "treats reset for the next stage like 1P");
+
+var p2Again = Engine.createGameState(duo.players[1].levelIndex, Engine.runOptsFromPlayer(duo.players[1], { heroId: 1 }));
+p2Again.lives = 3;
+p2Again.score = 800;
+Engine.loseLife(p2Again);
+var death2 = Engine.handleMatchDeath(duo, p2Again);
+assert.strictEqual(death2.type, "handoff", "P2 death swaps back to Player 1");
+assert.strictEqual(duo.activeIndex, 0, "turn returns to Player 1");
+assert.strictEqual(duo.players[1].lives, 2, "P2 lives decrement independently");
+assert.strictEqual(duo.players[0].lives, 2, "P1 lives remain at 2");
+assert.strictEqual(duo.players[1].levelIndex, 1, "P2 keeps World 1-2 after dying");
+
+/* Skip a Game Over player and let the survivor keep playing */
+duo.players[1].gameOver = true;
+duo.players[1].lives = 0;
+var p1Survive = Engine.createGameState(0, Engine.runOptsFromPlayer(duo.players[0], { heroId: 0 }));
+p1Survive.lives = 2;
+Engine.loseLife(p1Survive);
+var skipDeath = Engine.handleMatchDeath(duo, p1Survive);
+assert.strictEqual(skipDeath.type, "respawn", "if the other player is Game Over, the survivor respawns");
+assert.strictEqual(duo.activeIndex, 0, "surviving player stays active");
+assert.strictEqual(duo.players[0].lives, 1, "survivor lives still decrement");
+
+/* Last life marks Game Over, then the other player finishes if still alive */
+var late = Engine.createMatch({ playerCount: 2 });
+late.players[1].score = 500;
+late.players[1].levelIndex = 2;
+var lastP1 = Engine.createGameState(0, { lives: 1, score: 300 });
+Engine.loseLife(lastP1);
+for (var d1 = 0; d1 < 120 && lastP1.phase !== "lost"; d1++) Engine.step(lastP1, {}, 1 / 60);
+assert.strictEqual(lastP1.lives, 0, "last life drops to 0");
+var go1 = Engine.handleMatchDeath(late, lastP1);
+assert.strictEqual(go1.type, "gameOver", "last life marks that player Game Over");
+assert.strictEqual(late.players[0].gameOver, true, "P1 is Game Over");
+assert.strictEqual(late.players[0].score, 300, "P1 Game Over keeps their score");
+var afterGo = Engine.handleMatchAfterGameOver(late);
+assert.strictEqual(afterGo.type, "handoff", "after P1 Game Over, P2 still gets a turn");
+assert.strictEqual(late.activeIndex, 1, "handoff switches to Player 2");
+assert.strictEqual(late.players[1].levelIndex, 2, "P2 resumes their own World-Level");
+assert.strictEqual(late.players[1].score, 500, "P2 resumes their own score");
+
+var lastP2 = Engine.createGameState(2, { lives: 1, score: 500 });
+Engine.loseLife(lastP2);
+for (var d2 = 0; d2 < 120 && lastP2.phase !== "lost"; d2++) Engine.step(lastP2, {}, 1 / 60);
+var go2 = Engine.handleMatchDeath(late, lastP2);
+assert.strictEqual(go2.type, "gameOver", "P2 last life is also Game Over");
+var bothOver = Engine.handleMatchAfterGameOver(late);
+assert.strictEqual(bothOver.type, "matchOver", "both Game Over ends the 2P match");
+assert.strictEqual(bothOver.winner, 1, "higher P2 score wins the match");
+
+Engine.resetMatch(late);
+assert.strictEqual(late.activeIndex, 0, "Play Again returns to Player 1");
+assert.strictEqual(late.players[0].lives, 3, "Play Again restores P1 full lives");
+assert.strictEqual(late.players[1].lives, 3, "Play Again restores P2 full lives");
+assert.strictEqual(late.players[0].score, 0, "Play Again resets P1 score");
+assert.strictEqual(late.players[1].score, 0, "Play Again resets P2 score");
+assert.strictEqual(late.players[0].treats, 0, "Play Again resets P1 treats");
+assert.strictEqual(late.players[1].treats, 0, "Play Again resets P2 treats");
+assert.strictEqual(late.players[0].levelIndex, 0, "Play Again resets P1 to World 1-1");
+assert.strictEqual(late.players[1].levelIndex, 0, "Play Again resets P2 to World 1-1");
+assert.strictEqual(late.players[0].gameOver, false, "Play Again clears P1 Game Over");
+assert.strictEqual(late.players[1].gameOver, false, "Play Again clears P2 Game Over");
+var kidReset = Engine.createMatch({ playerCount: 2, kidMode: true });
+Engine.resetMatch(kidReset);
+assert.strictEqual(kidReset.players[0].lives, 5, "Kid Mode Play Again restores 5 lives");
+assert.strictEqual(Engine.heartsLabel(3), "♥♥♥", "handoff hearts match the HUD");
+assert.strictEqual(Engine.createGameState(0).heroId, 0, "1P hero stays the ginger cat");
+
+var tieMatch = Engine.createMatch({ playerCount: 2 });
+tieMatch.players[0].gameOver = true;
+tieMatch.players[1].gameOver = true;
+tieMatch.players[0].score = 700;
+tieMatch.players[1].score = 700;
+assert.strictEqual(Engine.handleMatchAfterGameOver(tieMatch).winner, -1, "equal scores are a tie");
+
+console.log("Super Cat Bros tests passed! (32/32 levels valid, physics/powerups/bonus/win/boss/loss/lives/game-over/2P turns/save/arcade wiring/touch controls OK)");
